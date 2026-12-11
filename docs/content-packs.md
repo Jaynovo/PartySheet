@@ -14,8 +14,12 @@ feats and items from **content packs**: JSON files in the format below.
 ## Sending items to your players (DM)
 
 Magic items, loot or a homebrew weapon go in a pack with just an `items` list
-(see [the example](examples/loot.json)). Two ways to make one:
+(see [the example](examples/loot.json)). Three ways to make one:
 
+- **DM tool (recommended):** open [`dm-tool/index.html`](../dm-tool/index.html)
+  in a desktop browser. It makes items, spells, feats, subclasses, species,
+  origins and new classes with forms, checks them, and exports the pack file.
+  See [dm-tool/README.md](../dm-tool/README.md).
 - **In the app:** add the item to any character (a "DM" character works fine),
   tap it, then **Send as file**. Android's share sheet sends a `.json` file
   through any chat or email app.
