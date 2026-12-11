@@ -43,10 +43,6 @@ fun FeaturesTab(
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var addingFeat by remember { mutableStateOf(false) }
 
-    val subclass = compendium.subclassFor(c.characterClass, c.subclass)
-    val all = compendium.featuresFor(c.characterClass, c.subclass)
-    val current = all.filter { it.level <= c.level }
-    val upcoming = all.filter { it.level > c.level }
     val species = compendium.speciesNamed(c.species)
     val background = compendium.backgroundNamed(c.background)
 
@@ -59,39 +55,46 @@ fun FeaturesTab(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${c.characterClass.displayName} features", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("Class features", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 FilterChip(selected = showAll, onClick = { showAll = !showAll }, label = { Text("All levels") })
             }
         }
-        if (c.subclass.isNotBlank() && subclass == null) {
-            item {
-                Hint("No features loaded for \"${c.subclass}\". Pick a subclass on the edit screen, or import a content pack that has it (gear icon on the character list).")
+        // Multiclassed characters get one section per class; features follow the class level.
+        c.classes.forEach { cl ->
+            val subclass = compendium.subclassFor(cl.name, cl.subclass)
+            val all = compendium.featuresFor(cl.name, cl.subclass)
+            val upcoming = all.filter { it.level > cl.level }
+            if (c.classes.size > 1) item(key = "cls|${cl.name}") { SectionHeader(cl.label) }
+            if (cl.subclass.isNotBlank() && subclass == null) {
+                item(key = "nosub|${cl.name}") {
+                    Hint("No features loaded for \"${cl.subclass}\". Pick a subclass on the edit screen, or import a content pack that has it (Settings on the character list).")
+                }
+            } else if (subclass != null) {
+                item(key = "sub|${cl.name}") { Text("${subclass.name}: ${subclass.summary}", style = MaterialTheme.typography.bodySmall) }
             }
-        } else if (subclass != null) {
-            item { Text("${subclass.name}: ${subclass.summary}", style = MaterialTheme.typography.bodySmall) }
-        }
-        if (all.isEmpty()) {
-            item { Hint("No class features loaded for ${c.characterClass.displayName}.") }
-        }
-        val shown = if (showAll) all else current
-        items(shown, key = { "f|${it.subclass}|${it.level}|${it.name}" }) { f ->
-            val key = "f|${f.subclass}|${f.level}|${f.name}"
-            EntryCard(
-                title = f.name,
-                subtitle = "Level ${f.level}" + (f.subclass?.let { " · $it" } ?: "") + (if (f.level > c.level) " · not yet" else ""),
-                body = f.description,
-                expanded = expanded == key,
-                dimmed = f.level > c.level,
-                onClick = { toggle(key) },
-            )
-        }
-        if (!showAll && upcoming.isNotEmpty()) {
-            val next = upcoming.first().level
-            item {
-                Text(
-                    "At level $next: " + upcoming.filter { it.level == next }.joinToString { it.name },
-                    style = MaterialTheme.typography.bodySmall,
+            if (all.isEmpty()) {
+                item(key = "none|${cl.name}") { Hint("No class features loaded for ${cl.name}.") }
+            }
+            val shown = if (showAll) all else all.filter { it.level <= cl.level }
+            items(shown, key = { "f|${cl.name}|${it.subclass}|${it.level}|${it.name}" }) { f ->
+                val key = "f|${cl.name}|${f.subclass}|${f.level}|${f.name}"
+                EntryCard(
+                    title = f.name,
+                    subtitle = "${cl.name} ${f.level}" + (f.subclass?.let { " · $it" } ?: "") + (if (f.level > cl.level) " · not yet" else ""),
+                    body = f.description,
+                    expanded = expanded == key,
+                    dimmed = f.level > cl.level,
+                    onClick = { toggle(key) },
                 )
+            }
+            if (!showAll && upcoming.isNotEmpty()) {
+                val next = upcoming.first().level
+                item(key = "next|${cl.name}") {
+                    Text(
+                        "At ${cl.name} level $next: " + upcoming.filter { it.level == next }.joinToString { it.name },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
 
@@ -214,7 +217,7 @@ private fun EntryCard(
 }
 
 @Composable
-private fun FeatPicker(
+internal fun FeatPicker(
     compendium: Compendium,
     taken: Set<String>,
     onPick: (String) -> Unit,

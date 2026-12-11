@@ -36,9 +36,16 @@ class ContentRepository(private val context: Context) {
         val problems = pack.problems()
         require(problems.isEmpty()) { "That pack has problems: " + problems.joinToString("; ") }
         require(pack.id != BUNDLED_ID) { "That pack has the same id as the built-in SRD pack." }
+        require(pack.id != CUSTOM_ID) { "That pack has the same id as your own custom content. Ask the sender to share it again." }
         dir.mkdirs()
         File(dir, "${pack.id}.json").writeText(text)
         pack
+    }
+
+    /** Saves the player's own custom content (made in the app) as a pack. */
+    suspend fun saveCustom(pack: ContentPack) = withContext(Dispatchers.IO) {
+        dir.mkdirs()
+        File(dir, "$CUSTOM_ID.json").writeText(Compendium.encodePack(pack.copy(id = CUSTOM_ID)))
     }
 
     suspend fun remove(id: String) = withContext(Dispatchers.IO) {
@@ -47,5 +54,9 @@ class ContentRepository(private val context: Context) {
 
     companion object {
         const val BUNDLED_ID = "srd-5.2"
+
+        /** The pack holding content made in the app's custom content screen. */
+        const val CUSTOM_ID = "my-custom-content"
+        const val CUSTOM_NAME = "My custom content"
     }
 }

@@ -2,6 +2,8 @@ package com.dndapp.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,15 +40,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.dndapp.core.CasterType
 import com.dndapp.core.Character
 import com.dndapp.core.DeathSaveRoll
 import com.dndapp.core.clearTempHp
+import com.dndapp.core.Condition
+import com.dndapp.core.activeConditions
+import com.dndapp.core.conditionReminders
+import com.dndapp.core.toggleCondition
 import com.dndapp.core.d20Penalty
 import com.dndapp.core.effectiveSpeed
 import com.dndapp.core.grantTempHp
 import com.dndapp.core.heal
 import com.dndapp.core.hitDiceAvailable
+import com.dndapp.core.hitDicePools
+import com.dndapp.core.hitDiceSummary
+import com.dndapp.core.hasPactMagic
 import com.dndapp.core.longRest
 import com.dndapp.core.maxHp
 import com.dndapp.core.rollDeathSave
@@ -187,7 +196,7 @@ fun HpTab(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Rest", style = MaterialTheme.typography.titleMedium)
-                Text("Hit Point Dice: ${c.hitDiceAvailable} of ${c.level} d${c.characterClass.hitDie} left")
+                Text("Hit Point Dice left: ${c.hitDiceSummary}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { hitDieDialog = true },
@@ -197,7 +206,7 @@ fun HpTab(
                     OutlinedButton(
                         onClick = {
                             onUpdate { it.shortRest() }
-                            showMessage("Short rest done." + if (c.characterClass.casterType == CasterType.PACT) " Pact slots restored." else "")
+                            showMessage("Short rest done." + if (c.hasPactMagic) " Pact slots restored." else "")
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text("Short Rest") }
@@ -205,6 +214,9 @@ fun HpTab(
                 Button(onClick = { confirmLongRest = true }, modifier = Modifier.fillMaxWidth()) { Text("Long Rest") }
             }
         }
+
+        // --- Conditions ------------------------------------------------------
+        ConditionsCard(c, onUpdate, showMessage)
 
         // --- Exhaustion ------------------------------------------------------
         Card(Modifier.fillMaxWidth()) {
@@ -259,11 +271,11 @@ fun HpTab(
     if (hitDieDialog) {
         HitDieDialog(
             c = c,
-            onRoll = { roll ->
+            onRoll = { roll, die ->
                 val before = c.currentHp
-                val after = c.spendHitDie(roll)
-                onUpdate { it.spendHitDie(roll) }
-                showMessage("Rolled $roll on the d${c.characterClass.hitDie}: regained ${after.currentHp - before} HP.")
+                val after = c.spendHitDie(roll, die)
+                onUpdate { it.spendHitDie(roll, die) }
+                showMessage("Rolled $roll on the d$die: regained ${after.currentHp - before} HP.")
                 hitDieDialog = false
             },
             onDismiss = { hitDieDialog = false },
@@ -303,25 +315,100 @@ private fun DeathSavesCard(c: Character, onUpdate: ((Character) -> Character) ->
 }
 
 @Composable
-private fun HitDieDialog(c: Character, onRoll: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun HitDieDialog(c: Character, onRoll: (Int, Int) -> Unit, onDismiss: () -> Unit) {
     var rollText by remember { mutableStateOf("") }
-    val die = c.characterClass.hitDie
+    val dice = c.hitDicePools.keys.filter { c.hitDiceAvailable(it) > 0 }
+    var die by remember { mutableStateOf(dice.firstOrNull() ?: c.primaryClass.hitDie) }
     val roll = rollText.toIntOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Spend a Hit Point Die") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (dice.size > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dice.forEach { d ->
+                            FilterChip(selected = die == d, onClick = { die = d }, label = { Text("d$d (${c.hitDiceAvailable(d)} left)") })
+                        }
+                    }
+                }
                 Text("Roll your d$die and enter the result, or let the app roll. CON modifier is added for you.")
                 NumberField(value = rollText, onValueChange = { rollText = it }, label = "d$die roll", modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = { onRoll(Random.nextInt(1, die + 1)) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { onRoll(Random.nextInt(1, die + 1), die) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Roll for me", textAlign = TextAlign.Center)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { roll?.let(onRoll) }, enabled = roll != null && roll in 1..die) { Text("Use roll") }
+            TextButton(onClick = { roll?.let { onRoll(it, die) } }, enabled = roll != null && roll in 1..die) { Text("Use roll") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** 2024 conditions: tap to add or remove; tap a name to read what it does. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ConditionsCard(c: Character, onUpdate: ((Character) -> Character) -> Unit, showMessage: (String) -> Unit) {
+    var reading by remember { mutableStateOf<Condition?>(null) }
+    val active = c.activeConditions
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Conditions", style = MaterialTheme.typography.titleMedium)
+            Text("Tap to turn on or off. The rules for active conditions are listed below.", style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Condition.entries.forEach { cond ->
+                    val set = cond in c.conditions
+                    // Shown as on (but not removable) when it comes from another condition or 0 HP.
+                    val implied = !set && cond in active
+                    FilterChip(
+                        selected = set || implied,
+                        onClick = {
+                            if (implied) {
+                                reading = cond
+                            } else {
+                                val wasConcentrating = c.concentratingOn
+                                val after = c.toggleCondition(cond)
+                                onUpdate { it.toggleCondition(cond) }
+                                if (wasConcentrating != null && after.concentratingOn == null) {
+                                    showMessage("${cond.displayName}: concentration on $wasConcentrating ends.")
+                                }
+                            }
+                        },
+                        label = { Text(if (implied) "${cond.displayName} *" else cond.displayName) },
+                    )
+                }
+            }
+            if (active.any { it !in c.conditions }) {
+                Text("* from another condition or from being at 0 HP", style = MaterialTheme.typography.bodySmall)
+            }
+            val reminders = c.conditionReminders()
+            if (reminders.isNotEmpty()) {
+                reminders.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            }
+            if (active.isNotEmpty()) {
+                FlowRow {
+                    active.sortedBy { it.ordinal }.forEach { cond ->
+                        TextButton(onClick = { reading = cond }) { Text("${cond.displayName} rules") }
+                    }
+                }
+            }
+            if (c.conditions.isNotEmpty()) {
+                TextButton(onClick = { onUpdate { it.copy(conditions = emptySet()) } }) { Text("Clear all") }
+            }
+        }
+    }
+
+    reading?.let { cond ->
+        AlertDialog(
+            onDismissRequest = { reading = null },
+            title = { Text(cond.displayName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    cond.effects.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { reading = null }) { Text("OK") } },
+        )
+    }
 }

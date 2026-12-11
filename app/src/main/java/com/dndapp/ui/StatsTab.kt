@@ -36,6 +36,8 @@ import com.dndapp.core.proficiencyBonus
 import com.dndapp.core.savingThrowBonus
 import com.dndapp.core.skillBonus
 import com.dndapp.core.spellAttackBonus
+import com.dndapp.core.spellcastingClasses
+import com.dndapp.core.savingThrowProficiencies
 import com.dndapp.core.spellSaveDc
 
 @Composable
@@ -57,12 +59,13 @@ fun StatsTab(c: Character, onUpdate: ((Character) -> Character) -> Unit) {
             StatBox("Proficiency", formatModifier(c.proficiencyBonus), Modifier.weight(1f))
             StatBox("Passive Perception", c.passivePerception.toString(), Modifier.weight(1f))
         }
-        val dc = c.spellSaveDc
-        val atk = c.spellAttackBonus
-        if (dc != null && atk != null) {
+        // One row per spellcasting ability (a Cleric/Wizard has two).
+        val casters = c.spellcastingClasses.groupBy { it.effectiveSpellAbility!! }
+        casters.forEach { (ability, cls) ->
+            val suffix = if (casters.size > 1) " (${cls.joinToString("/") { it.name }})" else ""
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatBox("Spell save DC", dc.toString(), Modifier.weight(1f))
-                StatBox("Spell attack", formatModifier(atk), Modifier.weight(1f))
+                StatBox("Spell save DC$suffix", c.spellSaveDc(ability).toString(), Modifier.weight(1f))
+                StatBox("Spell attack$suffix", formatModifier(c.spellAttackBonus(ability)), Modifier.weight(1f))
             }
         }
 
@@ -114,7 +117,7 @@ private fun AbilityCard(c: Character, a: Ability) {
                 }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(a.fullName.uppercase(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    val prof = a in c.characterClass.savingThrows
+                    val prof = a in c.savingThrowProficiencies
                     Text(
                         (if (prof) "● " else "○ ") + "Saving throw",
                         style = MaterialTheme.typography.bodyMedium,

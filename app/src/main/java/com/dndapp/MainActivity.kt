@@ -28,7 +28,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dndapp.data.CharacterViewModel
 import com.dndapp.ui.CharacterListScreen
 import com.dndapp.ui.CharacterSheetScreen
-import com.dndapp.ui.ContentScreen
+import com.dndapp.ui.CustomContentScreen
+import com.dndapp.ui.LevelUpScreen
+import com.dndapp.ui.SettingsScreen
 import com.dndapp.ui.EditCharacterScreen
 import com.dndapp.ui.PartySheetTheme
 
@@ -40,7 +42,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleFile(intent)
         enableEdgeToEdge()
         setContent {
-            PartySheetTheme {
+            val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+            PartySheetTheme(themeMode) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     App(vm)
                 }
@@ -65,7 +68,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Routes: "list", "new", "content", "sheet/<id>", "edit/<id>".
+ * Routes: "list", "new", "settings", "custom", "sheet/<id>", "edit/<id>", "levelup/<id>".
  * Kept as a string so it survives rotation.
  */
 @Composable
@@ -74,6 +77,8 @@ private fun App(vm: CharacterViewModel = viewModel()) {
     val characters by vm.characters.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val compendium by vm.compendium.collectAsStateWithLifecycle()
+    val customPack by vm.customPack.collectAsStateWithLifecycle()
+    val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     var route by rememberSaveable { mutableStateOf("list") }
 
     if (!loaded) {
@@ -83,6 +88,8 @@ private fun App(vm: CharacterViewModel = viewModel()) {
 
     fun parentOf(r: String): String = when {
         r.startsWith("edit/") -> "sheet/" + r.removePrefix("edit/")
+        r.startsWith("levelup/") -> "sheet/" + r.removePrefix("levelup/")
+        r == "custom" -> "settings"
         else -> "list"
     }
     BackHandler(enabled = route != "list") { route = parentOf(route) }
@@ -107,14 +114,24 @@ private fun App(vm: CharacterViewModel = viewModel()) {
             onOpen = { route = "sheet/$it" },
             onNew = { route = "new" },
             onDelete = vm::delete,
-            onOpenContent = { route = "content" },
+            onOpenSettings = { route = "settings" },
         )
 
-        route == "content" -> ContentScreen(
+        route == "settings" -> SettingsScreen(
             compendium = compendium,
+            themeMode = themeMode,
+            onThemeMode = vm::setThemeMode,
             onImport = vm::importPack,
             onRemove = vm::removePack,
+            onOpenCustom = { route = "custom" },
             onBack = { route = "list" },
+        )
+
+        route == "custom" -> CustomContentScreen(
+            compendium = compendium,
+            custom = customPack,
+            onSave = vm::saveCustomPack,
+            onBack = { route = "settings" },
         )
 
         route == "new" -> EditCharacterScreen(
@@ -138,6 +155,20 @@ private fun App(vm: CharacterViewModel = viewModel()) {
             }
         }
 
+        route.startsWith("levelup/") -> {
+            val c = characters.find { it.id == route.removePrefix("levelup/") }
+            if (c == null) {
+                LaunchedEffect(Unit) { route = "list" }
+            } else {
+                LevelUpScreen(
+                    character = c,
+                    compendium = compendium,
+                    onDone = { updated -> vm.upsert(updated); route = "sheet/${c.id}" },
+                    onCancel = { route = "sheet/${c.id}" },
+                )
+            }
+        }
+
         route.startsWith("sheet/") -> {
             val c = characters.find { it.id == route.removePrefix("sheet/") }
             if (c == null) {
@@ -149,6 +180,7 @@ private fun App(vm: CharacterViewModel = viewModel()) {
                     onUpdate = { transform -> vm.update(c.id, transform) },
                     onImport = vm::importPackThen,
                     onEdit = { route = "edit/${c.id}" },
+                    onLevelUp = { route = "levelup/${c.id}" },
                     onBack = { route = "list" },
                 )
             }
