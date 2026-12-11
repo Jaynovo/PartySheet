@@ -540,8 +540,8 @@ private fun SpeciesEditor(original: SpeciesEntry?, onSave: (SpeciesEntry) -> Uni
     var name by remember { mutableStateOf(original?.name ?: "") }
     var size by remember { mutableStateOf(original?.size ?: "Medium") }
     var speed by remember { mutableStateOf((original?.speed ?: 30).toString()) }
-    var traits by remember { mutableStateOf(original?.traits?.map { FeatureDraft(1, it.name, it.description) } ?: emptyList()) }
-    var options by remember { mutableStateOf(original?.options?.map { FeatureDraft(1, it.name, it.description) } ?: emptyList()) }
+    var traits by remember { mutableStateOf<List<FeatureDraft>>(original?.traits?.map { FeatureDraft(1, it.name, it.description) } ?: emptyList()) }
+    var options by remember { mutableStateOf<List<FeatureDraft>>(original?.options?.map { FeatureDraft(1, it.name, it.description) } ?: emptyList()) }
 
     EditorFrame(if (original == null) "New species" else "Edit ${original.name}", name.isNotBlank(), onDismiss = onDismiss, onSave = {
         onSave(SpeciesEntry(
@@ -562,9 +562,9 @@ private fun SpeciesEditor(original: SpeciesEntry?, onSave: (SpeciesEntry) -> Uni
 @Composable
 private fun BackgroundEditor(original: BackgroundEntry?, originFeats: List<String>, onSave: (BackgroundEntry) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(original?.name ?: "") }
-    var abilities by remember { mutableStateOf(original?.abilityScores?.mapNotNull(::abilityFromName)?.toSet() ?: emptySet()) }
+    var abilities by remember { mutableStateOf<Set<Ability>>(original?.abilityScores?.mapNotNull(::abilityFromName)?.toSet() ?: emptySet()) }
     var feat by remember { mutableStateOf(original?.feat ?: "") }
-    var skills by remember { mutableStateOf(original?.skills?.mapNotNull(::skillFromName)?.toSet() ?: emptySet()) }
+    var skills by remember { mutableStateOf<Set<Skill>>(original?.skills?.mapNotNull(::skillFromName)?.toSet() ?: emptySet()) }
     var tools by remember { mutableStateOf(original?.tools?.joinToString(", ") ?: "") }
     var equipment by remember { mutableStateOf(original?.equipment ?: "") }
     var description by remember { mutableStateOf(original?.description ?: "") }
