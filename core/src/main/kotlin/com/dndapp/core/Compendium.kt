@@ -22,6 +22,8 @@ data class ContentPack(
     val name: String,
     val attribution: String = "",
     val spells: List<SpellEntry> = emptyList(),
+    /** Custom classes. The twelve 2024 classes are built in and don't need to be listed. */
+    val classes: List<ClassEntry> = emptyList(),
     val classFeatures: List<ClassFeatureEntry> = emptyList(),
     val subclasses: List<SubclassEntry> = emptyList(),
     val species: List<SpeciesEntry> = emptyList(),
@@ -31,10 +33,10 @@ data class ContentPack(
     val items: List<Item> = emptyList(),
 ) {
     val entryCount: Int
-        get() = spells.size + classFeatures.size + subclasses.size + species.size + backgrounds.size + feats.size + items.size
+        get() = spells.size + classes.size + classFeatures.size + subclasses.size + species.size + backgrounds.size + feats.size + items.size
 
     fun summary(): String = listOf(
-        spells.size to "spells", classFeatures.size to "features", subclasses.size to "subclasses",
+        spells.size to "spells", classes.size to "classes", classFeatures.size to "features", subclasses.size to "subclasses",
         species.size to "species", backgrounds.size to "backgrounds", feats.size to "feats",
         items.size to "items",
     ).filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }.ifEmpty { "empty" }
@@ -47,8 +49,12 @@ data class ContentPack(
         if (name.isBlank()) add("\"name\" is empty")
         spells.filter { it.name.isBlank() || it.level !in 0..9 }.take(3)
             .forEach { add("spell \"${it.name}\" needs a name and a level from 0 to 9") }
-        classFeatures.filter { it.name.isBlank() || it.level !in 1..20 || classFromName(it.className) == null }.take(3)
-            .forEach { add("feature \"${it.name}\" needs a name, a level from 1 to 20 and one of the 12 class names") }
+        classFeatures.filter { it.name.isBlank() || it.level !in 1..20 || it.className.isBlank() }.take(3)
+            .forEach { add("feature \"${it.name}\" needs a name, a level from 1 to 20 and a class name") }
+        classes.filter { it.name.isBlank() || it.hitDie !in listOf(4, 6, 8, 10, 12, 20) }.take(3)
+            .forEach { add("class \"${it.name}\" needs a name and a hit die of 6, 8, 10 or 12") }
+        classes.filter { c -> c.cantripsKnown.isNotEmpty() && c.cantripsKnown.size != 20 || c.preparedSpells.isNotEmpty() && c.preparedSpells.size != 20 }
+            .take(3).forEach { add("class \"${it.name}\": cantripsKnown and preparedSpells need 20 numbers (levels 1 to 20)") }
         items.filter { it.name.isBlank() }.take(1).forEach { _ -> add("every item needs a \"name\"") }
         items.filter { it.damage.isNotBlank() && DiceExpression.parse(it.damage) == null }.take(3)
             .forEach { add("item \"${it.name}\": \"damage\" should look like \"1d8\"") }
@@ -87,7 +93,7 @@ data class SpellEntry(
         higherLevels = higherLevels,
     )
 
-    fun isOnListOf(cls: CharacterClass): Boolean = classes.any { it.equals(cls.displayName, ignoreCase = true) }
+    fun isOnListOf(className: String): Boolean = classes.any { it.trim().equals(className.trim(), ignoreCase = true) }
 }
 
 @Serializable
@@ -106,6 +112,10 @@ data class SubclassEntry(
     val name: String,
     val summary: String = "",
     val description: String = "",
+    /** Set for a subclass that adds spellcasting to a class without it ("third" for Eldritch Knight). */
+    val casterType: CasterType? = null,
+    /** "Intelligence" or "INT", for a subclass with [casterType]. */
+    val spellcastingAbility: String? = null,
 )
 
 @Serializable
@@ -142,8 +152,6 @@ data class FeatEntry(
     val description: String = "",
 )
 
-fun classFromName(name: String): CharacterClass? =
-    CharacterClass.entries.firstOrNull { it.displayName.equals(name.trim(), ignoreCase = true) }
 
 /** Loosely matches a typed subclass ("Berserker") with a pack's name ("Path of the Berserker"). */
 fun subclassMatches(typed: String, packName: String): Boolean {
@@ -162,6 +170,14 @@ fun subclassMatches(typed: String, packName: String): Boolean {
 class Compendium(val packs: List<ContentPack>) {
     val spells: List<SpellEntry> = merge(packs.flatMap { it.spells }) { it.name.key() }
         .sortedWith(compareBy({ it.level }, { it.name.lowercase() }))
+
+    /** The twelve built-in classes, then custom classes from packs (a pack can also replace a built-in one). */
+    val classes: List<ClassEntry> = merge(BuiltInClasses.all + packs.flatMap { it.classes }) { it.name.key() }
+
+    /** Classes that came from packs rather than the Player's Handbook. */
+    val customClasses: List<ClassEntry> get() = classes.filter { c -> BuiltInClasses.named(c.name) == null }
+
+    fun classNamed(name: String): ClassEntry? = classes.firstOrNull { it.name.key() == name.key() }
     val classFeatures: List<ClassFeatureEntry> =
         merge(packs.flatMap { it.classFeatures }) { "${it.className.key()}|${it.subclass?.key()}|${it.level}|${it.name.key()}" }
     val subclasses: List<SubclassEntry> = merge(packs.flatMap { it.subclasses }) { "${it.className.key()}|${it.name.key()}" }
@@ -193,10 +209,10 @@ class Compendium(val packs: List<ContentPack>) {
      * Spells matching all the filters. [query] matches the name (or, failing
      * that, the description); [cls] limits to that class's spell list.
      */
-    fun searchSpells(query: String = "", cls: CharacterClass? = null, level: Int? = null): List<SpellEntry> {
+    fun searchSpells(query: String = "", cls: String? = null, level: Int? = null, maxLevel: Int? = null): List<SpellEntry> {
         val q = query.trim().lowercase()
         val filtered = spells.filter { s ->
-            (cls == null || s.isOnListOf(cls)) && (level == null || s.level == level)
+            (cls == null || s.isOnListOf(cls)) && (level == null || s.level == level) && (maxLevel == null || s.level <= maxLevel)
         }
         if (q.isEmpty()) return filtered
         val byName = filtered.filter { it.name.lowercase().contains(q) }
@@ -205,11 +221,11 @@ class Compendium(val packs: List<ContentPack>) {
 
     fun spell(name: String): SpellEntry? = spells.firstOrNull { it.name.key() == name.key() }
 
-    fun subclassesOf(cls: CharacterClass): List<SubclassEntry> =
-        subclasses.filter { classFromName(it.className) == cls }.sortedBy { it.name }
+    fun subclassesOf(cls: String): List<SubclassEntry> =
+        subclasses.filter { it.className.key() == cls.key() }.sortedBy { it.name }
 
     /** The pack's subclass that the character's typed subclass refers to, if any. */
-    fun subclassFor(cls: CharacterClass, typed: String): SubclassEntry? =
+    fun subclassFor(cls: String, typed: String): SubclassEntry? = if (typed.isBlank()) null else
         subclassesOf(cls).firstOrNull { it.name.equals(typed.trim(), ignoreCase = true) }
             ?: subclassesOf(cls).firstOrNull { subclassMatches(typed, it.name) }
 
@@ -217,12 +233,29 @@ class Compendium(val packs: List<ContentPack>) {
      * Class and subclass features up to [upToLevel] (all 20 levels by default),
      * in level order. Subclass features are those whose subclass matches [subclass].
      */
-    fun featuresFor(cls: CharacterClass, subclass: String = "", upToLevel: Int = 20): List<ClassFeatureEntry> {
+    fun featuresFor(cls: String, subclass: String = "", upToLevel: Int = 20): List<ClassFeatureEntry> {
         val sub = subclassFor(cls, subclass)?.name ?: subclass
         return classFeatures
-            .filter { classFromName(it.className) == cls && it.level <= upToLevel }
+            .filter { it.className.key() == cls.key() && it.level <= upToLevel }
             .filter { it.subclass == null || (sub.isNotBlank() && subclassMatches(sub, it.subclass)) }
             .sortedWith(compareBy({ it.level }, { it.subclass != null }))
+    }
+
+    /** Features gained at exactly [classLevel] in a class (and subclass). */
+    fun featuresAt(cls: String, subclass: String, classLevel: Int): List<ClassFeatureEntry> =
+        featuresFor(cls, subclass, classLevel).filter { it.level == classLevel }
+
+    /**
+     * A class level for a character, from this compendium's class entry, with
+     * the subclass's spellcasting if it has any. Null if the class isn't loaded.
+     */
+    fun classLevelFor(className: String, level: Int, subclass: String, first: Boolean): ClassLevel? {
+        val entry = classNamed(className) ?: return null
+        val base = entry.toClassLevel(level, subclass, first)
+        val sub = subclassFor(className, subclass)
+        return if (sub?.casterType != null && base.casterType == CasterType.NONE) {
+            base.copy(casterType = sub.casterType, spellcastingAbility = sub.spellcastingAbility?.let(::abilityFromName) ?: Ability.INT)
+        } else base
     }
 
     fun speciesNamed(name: String): SpeciesEntry? = species.firstOrNull { it.name.key() == name.key() }

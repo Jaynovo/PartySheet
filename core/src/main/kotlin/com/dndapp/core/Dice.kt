@@ -191,7 +191,7 @@ fun Character.spellDice(spell: Spell, slotLevel: Int = spell.level): SpellDice? 
             }
         }
         if (text.contains("plus your spellcasting ability modifier", ignoreCase = true)) {
-            characterClass.spellcastingAbility?.let { dice = dice.plusModifier(modifier(it)) }
+            spellcastingAbilityFor(spell)?.let { dice = dice.plusModifier(modifier(it)) }
         }
     }
 

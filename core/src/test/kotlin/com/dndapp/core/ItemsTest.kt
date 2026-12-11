@@ -17,7 +17,7 @@ class ItemsTest {
     }
 
     private val fighter = newCharacter(
-        "Brakka", CharacterClass.FIGHTER, level = 5,
+        "Brakka", BuiltInClasses.FIGHTER, level = 5,
         abilities = AbilityScores(str = 16, dex = 14, con = 14, int = 10, wis = 12, cha = 8),
     )
 
@@ -37,10 +37,10 @@ class ItemsTest {
     @Test
     fun unarmoredAcAndClassFeatures() {
         assertEquals(12, fighter.calculateArmorClass().total)
-        val barbarian = newCharacter("Ug", CharacterClass.BARBARIAN, abilities = AbilityScores(dex = 14, con = 16))
+        val barbarian = newCharacter("Ug", BuiltInClasses.BARBARIAN, abilities = AbilityScores(dex = 14, con = 16))
         assertEquals(15, barbarian.calculateArmorClass().total) // 10 + 2 + 3
         assertEquals(17, barbarian.give("Shield").calculateArmorClass().total)
-        val monk = newCharacter("Li", CharacterClass.MONK, abilities = AbilityScores(dex = 16, wis = 14))
+        val monk = newCharacter("Li", BuiltInClasses.MONK, abilities = AbilityScores(dex = 16, wis = 14))
         assertEquals(15, monk.calculateArmorClass().total) // 10 + 3 + 2
         // Monks lose Unarmored Defense with a shield (and aren't trained with one).
         assertEquals(13, monk.give("Shield").calculateArmorClass().total)
@@ -71,7 +71,7 @@ class ItemsTest {
 
     @Test
     fun untrainedArmorAndShield() {
-        val wizard = newCharacter("Zed", CharacterClass.WIZARD, abilities = AbilityScores(str = 10, dex = 14))
+        val wizard = newCharacter("Zed", BuiltInClasses.WIZARD, abilities = AbilityScores(str = 10, dex = 14))
         val plate = wizard.give("Plate Armor").calculateArmorClass()
         assertEquals(18, plate.total)
         assertEquals(2, plate.warnings.size) // untrained + Strength 15
@@ -107,14 +107,14 @@ class ItemsTest {
 
     @Test
     fun proficiencyByClass() {
-        val rogue = newCharacter("Vex", CharacterClass.ROGUE)
+        val rogue = newCharacter("Vex", BuiltInClasses.ROGUE)
         assertTrue(rogue.isProficientWith(srdItem("Rapier")))
         assertTrue(rogue.isProficientWith(srdItem("Scimitar")))
         assertFalse(rogue.isProficientWith(srdItem("Longsword")))
-        val monk = newCharacter("Li", CharacterClass.MONK)
+        val monk = newCharacter("Li", BuiltInClasses.MONK)
         assertTrue(monk.isProficientWith(srdItem("Shortsword")))
         assertFalse(monk.isProficientWith(srdItem("Rapier")))
-        val wizard = newCharacter("Zed", CharacterClass.WIZARD)
+        val wizard = newCharacter("Zed", BuiltInClasses.WIZARD)
         assertTrue(wizard.isProficientWith(srdItem("Dagger")))
         assertFalse(wizard.isProficientWith(srdItem("Longbow")))
         assertTrue(wizard.isProficientWith(srdItem("Longbow").copy(proficient = true)))
@@ -153,21 +153,21 @@ class ItemsTest {
         val gwf = fighter.copy(feats = listOf("Great Weapon Fighting")).give("Greatsword")
         assertTrue(gwf.attacks.first().greatWeaponFighting)
 
-        val wizard = newCharacter("Zed", CharacterClass.WIZARD, abilities = AbilityScores(str = 10)).give("Longsword")
+        val wizard = newCharacter("Zed", BuiltInClasses.WIZARD, abilities = AbilityScores(str = 10)).give("Longsword")
         assertEquals(0, wizard.attacks.first().toHit)
         assertFalse(wizard.attacks.first().proficient)
     }
 
     @Test
     fun classFeaturesOnAttacks() {
-        val rogue = newCharacter("Vex", CharacterClass.ROGUE, level = 5, abilities = AbilityScores(dex = 16)).give("Shortsword").give("Club")
+        val rogue = newCharacter("Vex", BuiltInClasses.ROGUE, level = 5, abilities = AbilityScores(dex = 16)).give("Shortsword").give("Club")
         assertEquals(3, rogue.attacks.first { it.name == "Shortsword" }.sneakAttackDice)
         assertEquals(0, rogue.attacks.first { it.name == "Club" }.sneakAttackDice)
 
-        val barbarian = newCharacter("Ug", CharacterClass.BARBARIAN, level = 9, abilities = AbilityScores(str = 18)).give("Greataxe")
+        val barbarian = newCharacter("Ug", BuiltInClasses.BARBARIAN, level = 9, abilities = AbilityScores(str = 18)).give("Greataxe")
         assertEquals(3, barbarian.attacks.first().rageDamage)
 
-        val monk = newCharacter("Li", CharacterClass.MONK, level = 5, abilities = AbilityScores(str = 10, dex = 16)).give("Quarterstaff")
+        val monk = newCharacter("Li", BuiltInClasses.MONK, level = 5, abilities = AbilityScores(str = 10, dex = 16)).give("Quarterstaff")
         val staff = monk.attacks.first { it.name == "Quarterstaff" }
         assertEquals(Ability.DEX, staff.ability)
         assertEquals("1d8 + 3", staff.damage.toString()) // Martial Arts d8 at level 5
@@ -207,7 +207,7 @@ class ItemsTest {
 
     @Test
     fun spellDiceFromDescriptions() {
-        val wizard = newCharacter("Zed", CharacterClass.WIZARD, level = 5, abilities = AbilityScores(int = 16))
+        val wizard = newCharacter("Zed", BuiltInClasses.WIZARD, level = 5, abilities = AbilityScores(int = 16))
         fun spell(name: String) = srd.spell(name)!!.toSpell()
         val fireball = wizard.spellDice(spell("Fireball"))!!
         assertEquals("8d6", fireball.dice.toString())
@@ -219,7 +219,7 @@ class ItemsTest {
         assertEquals("2d10", fireBolt.dice.toString()) // level 5 cantrip
         assertTrue(fireBolt.attackRoll)
 
-        val cleric = newCharacter("Ama", CharacterClass.CLERIC, level = 3, abilities = AbilityScores(wis = 16))
+        val cleric = newCharacter("Ama", BuiltInClasses.CLERIC, level = 3, abilities = AbilityScores(wis = 16))
         val cure = cleric.spellDice(spell("Cure Wounds"), slotLevel = 2)!!
         assertEquals("4d8 + 3", cure.dice.toString())
         assertEquals("healing", cure.effect)

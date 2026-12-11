@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class RulesTest {
     private fun fighter(level: Int = 1, con: Int = 14) =
-        newCharacter("Test", CharacterClass.FIGHTER, level, AbilityScores(con = con))
+        newCharacter("Test", BuiltInClasses.FIGHTER, level, AbilityScores(con = con))
 
     @Test fun modifiers() {
         assertEquals(-5, abilityModifier(1))
@@ -28,7 +28,7 @@ class RulesTest {
         assertEquals(12, fighter(1).maxHp)
         assertEquals(44, fighter(5).maxHp)
         // Wizard d6, CON 8 (-1): 5, then +3 per level.
-        assertEquals(8, calculatedMaxHp(CharacterClass.WIZARD, 2, 8))
+        assertEquals(8, calculatedMaxHp(BuiltInClasses.WIZARD, 2, 8))
         // Override wins.
         assertEquals(50, fighter(5).copy(maxHpOverride = 50).maxHp)
     }
@@ -76,7 +76,7 @@ class RulesTest {
     }
 
     @Test fun concentration() {
-        val wiz = newCharacter("W", CharacterClass.WIZARD, 5, AbilityScores(int = 16, con = 14))
+        val wiz = newCharacter("W", BuiltInClasses.WIZARD, 5, AbilityScores(int = 16, con = 14))
         val bless = Spell(name = "Bless", level = 1, concentration = true)
         val casting = wiz.castSpell(bless)!!
         assertEquals("Bless", casting.concentratingOn)
@@ -105,7 +105,7 @@ class RulesTest {
         assertEquals(listOf(1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4), (1..20).map(::pactSlotCount))
         assertEquals(listOf(1, 1, 2, 2, 3, 3, 4, 4, 5, 5), (1..10).map(::pactSlotLevel))
         assertEquals(5, pactSlotLevel(20))
-        val lock = newCharacter("L", CharacterClass.WARLOCK, 3, AbilityScores(cha = 16))
+        val lock = newCharacter("L", BuiltInClasses.WARLOCK, 3, AbilityScores(cha = 16))
         val hex = Spell(name = "Hex", level = 1, concentration = true)
         val once = lock.castSpell(hex)!!
         val twice = once.castSpell(hex)!!
@@ -114,7 +114,7 @@ class RulesTest {
     }
 
     @Test fun slotUseAndUpcast() {
-        val cleric = newCharacter("C", CharacterClass.CLERIC, 3, AbilityScores(wis = 16))
+        val cleric = newCharacter("C", BuiltInClasses.CLERIC, 3, AbilityScores(wis = 16))
         val cure = Spell(name = "Cure Wounds", level = 1)
         val up = cleric.castSpell(cure, slotLevel = 2)!!
         assertEquals(1, up.slotsRemaining(2))
@@ -129,7 +129,7 @@ class RulesTest {
         val rested = c.longRest()
         assertEquals(rested.maxHp, rested.currentHp)
         assertEquals(0, rested.tempHp)
-        assertEquals(0, rested.hitDiceSpent)
+        assertEquals(rested.level, rested.hitDiceAvailable)
         assertEquals(1, rested.exhaustion)
     }
 
@@ -141,7 +141,7 @@ class RulesTest {
     }
 
     @Test fun spellDcAndSaves() {
-        val wiz = newCharacter("W", CharacterClass.WIZARD, 1, AbilityScores(int = 16))
+        val wiz = newCharacter("W", BuiltInClasses.WIZARD, 1, AbilityScores(int = 16))
         assertEquals(13, wiz.spellSaveDc)
         assertEquals(5, wiz.spellAttackBonus)
         assertEquals(5, wiz.savingThrowBonus(Ability.INT))
@@ -149,7 +149,7 @@ class RulesTest {
     }
 
     @Test fun roundTrip() {
-        val c = newCharacter("Round", CharacterClass.BARD, 4, AbilityScores(cha = 18))
+        val c = newCharacter("Round", BuiltInClasses.BARD, 4, AbilityScores(cha = 18))
             .copy(spells = listOf(Spell(name = "Healing Word", level = 1, prepared = true)), skillProficiencies = setOf(Skill.PERSUASION))
         val decoded = CharacterCodec.decode(CharacterCodec.encode(listOf(c)))
         assertEquals(listOf(c), decoded)

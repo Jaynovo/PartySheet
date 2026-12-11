@@ -60,7 +60,7 @@ fun isMonkWeapon(item: Item): Boolean =
 
 /** Martial Arts works only with no armor and no shield. */
 private val Character.canUseMartialArts: Boolean
-    get() = characterClass == CharacterClass.MONK && wornArmor == null && heldShield == null
+    get() = hasClass("Monk") && wornArmor == null && heldShield == null
 
 fun Character.attackFor(item: Item): Attack {
     val str = modifier(Ability.STR)
@@ -93,7 +93,7 @@ fun Character.attackFor(item: Item): Attack {
 
     var dice = DiceExpression.parse(item.damage) ?: DiceExpression.of(1, 1)
     if (monk) {
-        val ma = martialArtsDie(level)
+        val ma = martialArtsDie(classLevel("Monk"))
         val single = dice.dice.singleOrNull()
         if (single == null || (single.count == 1 && single.sides < ma)) {
             dice = DiceExpression.of(1, ma)
@@ -105,8 +105,8 @@ fun Character.attackFor(item: Item): Attack {
     val extraParts = item.extraDamage.trim()
     val extraDice = DiceExpression.find(extraParts)
 
-    val sneak = if (characterClass == CharacterClass.ROGUE && (item.isFinesse || item.ranged)) sneakAttackDice(level) else 0
-    val rage = if (characterClass == CharacterClass.BARBARIAN && ability == Ability.STR) rageDamageBonus(level) else 0
+    val sneak = if (hasClass("Rogue") && (item.isFinesse || item.ranged)) sneakAttackDice(classLevel("Rogue")) else 0
+    val rage = if (hasClass("Barbarian") && ability == Ability.STR) rageDamageBonus(classLevel("Barbarian")) else 0
     val gwf = !item.ranged && (item.isTwoHanded || versatile != null) && hasFeatNamed("Great Weapon Fighting")
 
     return Attack(
@@ -134,10 +134,10 @@ fun Character.attackFor(item: Item): Attack {
  * Bludgeoning damage. Monks use Dexterity if it's higher and roll their Martial Arts die.
  */
 fun Character.unarmedStrike(): Attack {
-    val monk = characterClass == CharacterClass.MONK && canUseMartialArts
+    val monk = canUseMartialArts
     val ability = if (monk && modifier(Ability.DEX) > modifier(Ability.STR)) Ability.DEX else Ability.STR
     val mod = modifier(ability)
-    val damage = if (monk) DiceExpression.of(1, martialArtsDie(level), mod) else DiceExpression(emptyList(), (1 + mod).coerceAtLeast(0))
+    val damage = if (monk) DiceExpression.of(1, martialArtsDie(classLevel("Monk")), mod) else DiceExpression(emptyList(), (1 + mod).coerceAtLeast(0))
     return Attack(
         name = "Unarmed Strike",
         itemId = null,
@@ -151,8 +151,8 @@ fun Character.unarmedStrike(): Attack {
         ranged = false,
         range = "",
         proficient = true,
-        notes = if (monk) listOf("Martial Arts die d${martialArtsDie(level)}.") else emptyList(),
-        rageDamage = if (characterClass == CharacterClass.BARBARIAN && ability == Ability.STR) rageDamageBonus(level) else 0,
+        notes = if (monk) listOf("Martial Arts die d${martialArtsDie(classLevel("Monk"))}.") else emptyList(),
+        rageDamage = if (hasClass("Barbarian") && ability == Ability.STR) rageDamageBonus(classLevel("Barbarian")) else 0,
     )
 }
 
