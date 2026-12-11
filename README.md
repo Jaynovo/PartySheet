@@ -4,7 +4,7 @@ An Android app for D&D players to manage their characters, built on the
 **2024 Player's Handbook** rules. Kotlin + Jetpack Compose, everything stored
 on the phone (no account, no internet).
 
-## What's in version 0.1
+## What's in version 0.2
 
 - **Characters**: create, edit and delete. Name, class (all 12 from the 2024 PHB),
   subclass, level 1–20, species, background, ability scores, AC, speed and skill
@@ -19,8 +19,15 @@ on the phone (no account, no internet).
 - **Stats**: modifiers, saving throws, skills, initiative, passive Perception,
   proficiency bonus, spell save DC and spell attack bonus, notes.
 - **Spells**: spell slots for full casters, half casters (Paladin and Ranger cast
-  from level 1 in 2024) and Warlock Pact Magic. Add spells by hand, mark them
-  prepared, cast them (pick an upcast level or cast as a ritual), and track concentration.
+  from level 1 in 2024) and Warlock Pact Magic. Browse the spell list (search,
+  filter by class and level) or add spells by hand, mark them prepared, cast them
+  (pick an upcast level or cast as a ritual), and track concentration.
+- **Features**: class and subclass features up to your level (or all 20), species
+  traits, background details and feats.
+- **Rules content**: the free SRD 5.2 is built in (339 spells, all 12 classes with
+  one subclass each, 9 species, 4 backgrounds, 17 feats). Import more as content
+  packs, including one made from your own Player's Handbook with
+  `tools/import_rulebook.py`. See [docs/content-packs.md](docs/content-packs.md).
 
 Max HP uses the fixed value per level (max die at level 1, then die/2 + 1, plus CON).
 Tick "custom max HP" on the edit screen for rolled HP or the Tough feat.
@@ -44,5 +51,13 @@ Requires JDK 17+ and the Android SDK (compileSdk 36).
 ## Not in this version yet
 
 Multiclassing, Eldritch Knight / Arcane Trickster slots, Warlock Mystic Arcanum,
-a built-in spell list (the 2024 SRD 5.2 is CC BY 4.0, so it can be bundled later),
-inventory, attacks, class features, and sharing a sheet with the DM.
+inventory, attacks, tracking uses of class features (Rage, Channel Divinity),
+and sharing a sheet with the DM.
+
+## Attribution
+
+This work includes material from the System Reference Document 5.2 ("SRD 5.2")
+by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The
+SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International
+License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+The SRD data was converted from [5e-bits/5e-database](https://github.com/5e-bits/5e-database) (MIT).

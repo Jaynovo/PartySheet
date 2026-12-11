@@ -26,14 +26,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.dndapp.core.Character
+import com.dndapp.core.Compendium
 import kotlinx.coroutines.launch
 
-private val TABS = listOf("HP", "Stats", "Spells")
+private val TABS = listOf("HP", "Stats", "Spells", "Features")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CharacterSheetScreen(
     character: Character,
+    compendium: Compendium,
     onUpdate: ((Character) -> Character) -> Unit,
     onEdit: () -> Unit,
     onBack: () -> Unit,
@@ -83,7 +85,8 @@ fun CharacterSheetScreen(
             when (tab) {
                 0 -> HpTab(character, onUpdate, showMessage)
                 1 -> StatsTab(character, onUpdate)
-                else -> SpellsTab(character, onUpdate, showMessage)
+                2 -> SpellsTab(character, compendium, onUpdate, showMessage)
+                else -> FeaturesTab(character, compendium, onUpdate)
             }
         }
     }
