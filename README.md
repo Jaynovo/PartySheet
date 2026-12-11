@@ -4,7 +4,7 @@ An Android app for D&D players to manage their characters, built on the
 **2024 Player's Handbook** rules. Kotlin + Jetpack Compose, everything stored
 on the phone (no account, no internet).
 
-## What's in version 0.2
+## What's in version 0.3
 
 - **Characters**: create, edit and delete. Name, class (all 12 from the 2024 PHB),
   subclass, level 1–20, species, background, ability scores, AC, speed and skill
@@ -16,8 +16,20 @@ on the phone (no account, no internet).
   - Concentration check prompt with the 2024 DC (10 or half the damage, max 30).
   - Hit Point Dice (enter your roll or let the app roll), short rest, long rest.
   - Exhaustion 0–6 with the 2024 penalties (−2 per level to D20 Tests, −5 ft speed).
-- **Stats**: modifiers, saving throws, skills, initiative, passive Perception,
-  proficiency bonus, spell save DC and spell attack bonus, notes.
+- **Stats**: each ability with its saving throw and its skills underneath, initiative,
+  passive Perception, proficiency bonus, spell save DC and spell attack bonus, notes.
+- **Items**: weapons, armor, shields and magic items (all SRD 5.2 weapons, armor and
+  magic items built in), coins, equip and attune (max 3).
+  - AC worked out from armor, shield, magic items, Barbarian/Monk Unarmored Defense
+    and the Defense fighting style, with warnings for untrained armor. Or type it in.
+  - Attacks for every equipped weapon plus Unarmed Strike: to-hit from STR, DEX
+    (ranged) or the better of the two (Finesse), proficiency from class training,
+    magic bonus, Archery, Dueling, Great Weapon Fighting, Monk Martial Arts,
+    Rogue Sneak Attack and Barbarian Rage damage.
+  - The DM can send items as a file; players open it with Party Sheet and add the
+    items to a character.
+- **Dice**: optional rolls for attacks (advantage, crits), spell damage and healing
+  (with upcasting and cantrip scaling read from the spell text), and a free dice tray.
 - **Spells**: spell slots for full casters, half casters (Paladin and Ranger cast
   from level 1 in 2024) and Warlock Pact Magic. Browse the spell list (search,
   filter by class and level) or add spells by hand, mark them prepared, cast them

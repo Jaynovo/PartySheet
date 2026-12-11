@@ -27,13 +27,16 @@ data class ContentPack(
     val species: List<SpeciesEntry> = emptyList(),
     val backgrounds: List<BackgroundEntry> = emptyList(),
     val feats: List<FeatEntry> = emptyList(),
+    /** Weapons, armor and magic items. A DM can send a pack with only items in it. */
+    val items: List<Item> = emptyList(),
 ) {
     val entryCount: Int
-        get() = spells.size + classFeatures.size + subclasses.size + species.size + backgrounds.size + feats.size
+        get() = spells.size + classFeatures.size + subclasses.size + species.size + backgrounds.size + feats.size + items.size
 
     fun summary(): String = listOf(
         spells.size to "spells", classFeatures.size to "features", subclasses.size to "subclasses",
         species.size to "species", backgrounds.size to "backgrounds", feats.size to "feats",
+        items.size to "items",
     ).filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }.ifEmpty { "empty" }
 
     /** Problems that would make the pack misbehave in the app. Empty means it's fine. */
@@ -46,6 +49,9 @@ data class ContentPack(
             .forEach { add("spell \"${it.name}\" needs a name and a level from 0 to 9") }
         classFeatures.filter { it.name.isBlank() || it.level !in 1..20 || classFromName(it.className) == null }.take(3)
             .forEach { add("feature \"${it.name}\" needs a name, a level from 1 to 20 and one of the 12 class names") }
+        items.filter { it.name.isBlank() }.take(1).forEach { _ -> add("every item needs a \"name\"") }
+        items.filter { it.damage.isNotBlank() && DiceExpression.parse(it.damage) == null }.take(3)
+            .forEach { add("item \"${it.name}\": \"damage\" should look like \"1d8\"") }
     }
 }
 
@@ -162,6 +168,26 @@ class Compendium(val packs: List<ContentPack>) {
     val species: List<SpeciesEntry> = merge(packs.flatMap { it.species }) { it.name.key() }.sortedBy { it.name }
     val backgrounds: List<BackgroundEntry> = merge(packs.flatMap { it.backgrounds }) { it.name.key() }.sortedBy { it.name }
     val feats: List<FeatEntry> = merge(packs.flatMap { it.feats }) { it.name.key() }.sortedBy { it.name }
+    val items: List<Item> = merge(packs.flatMap { it.items }) { it.name.key() }.sortedBy { it.name.lowercase() }
+
+    /** Which pack each item came from (the last one, if several have it). */
+    private val itemPack: Map<String, ContentPack> =
+        packs.flatMap { p -> p.items.map { it.name.key() to p } }.toMap()
+
+    fun packOf(item: Item): ContentPack? = itemPack[item.name.key()]
+
+    /** Items matching [query] (name, then description) and [kind]. */
+    fun searchItems(query: String = "", kind: ItemKind? = null, magicOnly: Boolean = false): List<Item> {
+        val q = query.trim().lowercase()
+        val filtered = items.filter { (kind == null || it.kind == kind) && (!magicOnly || it.rarity.isNotBlank()) }
+        if (q.isEmpty()) return filtered
+        val byName = filtered.filter { it.name.lowercase().contains(q) }
+        return byName.ifEmpty { filtered.filter { it.description.lowercase().contains(q) } }
+    }
+
+    /** Mundane weapons or armor a magic item can be based on ("Weapon +1" → Longsword). */
+    fun baseItemsFor(kind: ItemKind): List<Item> =
+        items.filter { it.kind == kind && it.rarity.isBlank() && !it.needsBaseItem }
 
     /**
      * Spells matching all the filters. [query] matches the name (or, failing
@@ -208,6 +234,7 @@ class Compendium(val packs: List<ContentPack>) {
 
         private val json = Json {
             ignoreUnknownKeys = true
+            coerceInputValues = true
             encodeDefaults = true
             prettyPrint = true
         }

@@ -1,6 +1,12 @@
 package com.dndapp
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import androidx.activity.viewModels
+import androidx.core.content.IntentCompat
+import com.dndapp.core.addItem
+import com.dndapp.ui.ReceivedFileDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -27,16 +33,34 @@ import com.dndapp.ui.EditCharacterScreen
 import com.dndapp.ui.PartySheetTheme
 
 class MainActivity : ComponentActivity() {
+    private val vm: CharacterViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleFile(intent)
         enableEdgeToEdge()
         setContent {
             PartySheetTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    App()
+                    App(vm)
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleFile(intent)
+    }
+
+    /** A pack file opened with, or shared to, Party Sheet from another app. */
+    private fun handleFile(intent: Intent?) {
+        val uri: Uri? = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+        if (uri != null) vm.receiveFile(uri)
     }
 }
 
@@ -46,6 +70,7 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 private fun App(vm: CharacterViewModel = viewModel()) {
+    val received by vm.received.collectAsStateWithLifecycle()
     val characters by vm.characters.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val compendium by vm.compendium.collectAsStateWithLifecycle()
@@ -61,6 +86,20 @@ private fun App(vm: CharacterViewModel = viewModel()) {
         else -> "list"
     }
     BackHandler(enabled = route != "list") { route = parentOf(route) }
+
+    received?.let { file ->
+        ReceivedFileDialog(
+            message = file.message,
+            pack = file.pack,
+            characters = characters,
+            onGive = { character, items ->
+                vm.update(character.id) { c -> items.fold(c) { acc, item -> acc.addItem(item) } }
+                vm.clearReceived()
+                route = "sheet/${character.id}"
+            },
+            onDismiss = vm::clearReceived,
+        )
+    }
 
     when {
         route == "list" -> CharacterListScreen(
@@ -108,6 +147,7 @@ private fun App(vm: CharacterViewModel = viewModel()) {
                     character = c,
                     compendium = compendium,
                     onUpdate = { transform -> vm.update(c.id, transform) },
+                    onImport = vm::importPackThen,
                     onEdit = { route = "edit/${c.id}" },
                     onBack = { route = "list" },
                 )

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import android.net.Uri
 import com.dndapp.core.Character
 import com.dndapp.core.Compendium
+import com.dndapp.core.ContentPack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,17 +39,31 @@ class CharacterViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Imports a content pack file. [onResult] gets a message to show the player. */
-    fun importPack(uri: Uri, onResult: (String) -> Unit) {
+    fun importPack(uri: Uri, onResult: (String) -> Unit) = importPackThen(uri) { msg, _ -> onResult(msg) }
+
+    /** Imports a content pack file; [onResult] also gets the pack, or null if it failed. */
+    fun importPackThen(uri: Uri, onResult: (String, ContentPack?) -> Unit) {
         viewModelScope.launch {
-            val message = try {
+            try {
                 val pack = content.importPack(uri)
                 _compendium.value = Compendium(content.loadAll())
-                "Imported ${pack.name}: ${pack.summary()}."
+                onResult("Imported ${pack.name}: ${pack.summary()}.", pack)
             } catch (e: Exception) {
-                e.message ?: "Import failed."
+                onResult(e.message ?: "Import failed.", null)
             }
-            onResult(message)
         }
+    }
+
+    /** A file opened with or shared to the app from another app (chat, Files, email). */
+    data class ReceivedFile(val message: String, val pack: ContentPack?)
+
+    private val _received = MutableStateFlow<ReceivedFile?>(null)
+    val received: StateFlow<ReceivedFile?> = _received.asStateFlow()
+
+    fun receiveFile(uri: Uri) = importPackThen(uri) { msg, pack -> _received.value = ReceivedFile(msg, pack) }
+
+    fun clearReceived() {
+        _received.value = null
     }
 
     fun removePack(id: String) {

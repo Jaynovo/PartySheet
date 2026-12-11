@@ -49,6 +49,8 @@ import com.dndapp.core.AbilityScores
 import com.dndapp.core.Character
 import com.dndapp.core.CharacterClass
 import com.dndapp.core.Skill
+import com.dndapp.core.Training
+import com.dndapp.core.training
 import com.dndapp.core.abilityModifier
 import com.dndapp.core.calculatedMaxHp
 import com.dndapp.core.formatModifier
@@ -73,6 +75,8 @@ fun EditCharacterScreen(
     var background by remember { mutableStateOf(initial?.background ?: "") }
     var abilities by remember { mutableStateOf(initial?.abilities ?: AbilityScores()) }
     var ac by remember { mutableStateOf(initial?.armorClass?.toString() ?: "") }
+    var autoAc by remember { mutableStateOf(initial?.autoArmorClass ?: true) }
+    var extraTraining by remember { mutableStateOf(initial?.extraTraining ?: emptySet()) }
     var speed by remember { mutableStateOf((initial?.speed ?: 30).toString()) }
     var customHp by remember { mutableStateOf(initial?.maxHpOverride != null) }
     var customHpText by remember { mutableStateOf(initial?.maxHpOverride?.toString() ?: "") }
@@ -95,6 +99,8 @@ fun EditCharacterScreen(
             background = background.trim(),
             abilities = abilities,
             armorClass = ac.toIntOrNull() ?: defaultAc,
+            autoArmorClass = autoAc,
+            extraTraining = extraTraining - cls.training,
             speed = speed.toIntOrNull() ?: 30,
             maxHpOverride = override,
             skillProficiencies = proficient,
@@ -186,21 +192,44 @@ fun EditCharacterScreen(
             }
 
             SectionTitle("Combat")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = autoAc, onCheckedChange = { autoAc = it })
+                Text("Work out AC from the armor, shield and items equipped on the Items tab")
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(
-                    value = ac, onValueChange = { ac = it },
-                    label = "Armor Class", modifier = Modifier.weight(1f),
-                )
+                if (!autoAc) {
+                    NumberField(
+                        value = ac, onValueChange = { ac = it },
+                        label = "Armor Class", modifier = Modifier.weight(1f),
+                    )
+                }
                 NumberField(
                     value = speed, onValueChange = { speed = it },
                     label = "Speed (ft)", modifier = Modifier.weight(1f),
                 )
             }
-            if (ac.isEmpty()) {
+            if (!autoAc && ac.isEmpty()) {
                 Text(
                     "Leave AC empty to use 10 + DEX (${10 + abilityModifier(abilities.dex)}).",
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+
+            Text("Weapon and armor training", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Your class gives the ticked ones. Tap others you get from your species, a feat or your subclass.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Training.entries.forEach { t ->
+                    val fromClass = t in cls.training
+                    FilterChip(
+                        selected = fromClass || t in extraTraining,
+                        enabled = !fromClass,
+                        onClick = { extraTraining = if (t in extraTraining) extraTraining - t else extraTraining + t },
+                        label = { Text(t.displayName) },
+                    )
+                }
             }
 
             Text(
