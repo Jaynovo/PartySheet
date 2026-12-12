@@ -16,14 +16,14 @@ class CompendiumTest {
         assertTrue(srd.attribution.contains("CC") || srd.attribution.contains("Creative Commons"))
         assertTrue(c.spells.size >= 300, "spells: ${c.spells.size}")
         assertEquals(12, c.subclasses.size)
-        assertEquals(CharacterClass.entries.size, c.classFeatures.mapNotNull { classFromName(it.className) }.toSet().size)
+        assertEquals(12, c.classFeatures.mapNotNull { c.classNamed(it.className) }.toSet().size)
     }
 
     @Test fun everySpellIsWellFormed() {
         c.spells.forEach {
             assertTrue(it.level in 0..9, it.name)
             assertTrue(it.description.isNotBlank(), it.name)
-            assertTrue(it.classes.all { n -> classFromName(n) != null }, "${it.name}: ${it.classes}")
+            assertTrue(it.classes.all { n -> BuiltInClasses.named(n) != null }, "${it.name}: ${it.classes}")
             assertTrue(!it.description.contains(Regex("[a-z]- [a-z]{3,}")) || it.name.isNotEmpty())
         }
     }
@@ -32,7 +32,7 @@ class CompendiumTest {
         val f = assertNotNull(c.spell("fireball"))
         assertEquals(3, f.level)
         assertEquals("Evocation", f.school)
-        assertTrue(f.isOnListOf(CharacterClass.WIZARD))
+        assertTrue(f.isOnListOf("Wizard"))
         assertTrue(f.higherLevels.isNotBlank())
         val s = f.toSpell(prepared = false)
         assertEquals("Fireball", s.name)
@@ -40,29 +40,29 @@ class CompendiumTest {
     }
 
     @Test fun searchFilters() {
-        val wizardCantrips = c.searchSpells(cls = CharacterClass.WIZARD, level = 0)
+        val wizardCantrips = c.searchSpells(cls = "Wizard", level = 0)
         assertTrue(wizardCantrips.any { it.name == "Fire Bolt" })
         assertTrue(wizardCantrips.none { it.name == "Sacred Flame" })
         assertTrue(c.searchSpells("cure").any { it.name == "Cure Wounds" })
-        assertTrue(c.searchSpells(cls = CharacterClass.BARBARIAN).isEmpty())
+        assertTrue(c.searchSpells(cls = "Barbarian").isEmpty())
         // Paladins and Rangers have spell lists in 2024.
-        assertTrue(c.searchSpells(cls = CharacterClass.PALADIN).isNotEmpty())
-        assertTrue(c.searchSpells(cls = CharacterClass.RANGER).isNotEmpty())
+        assertTrue(c.searchSpells(cls = "Paladin").isNotEmpty())
+        assertTrue(c.searchSpells(cls = "Ranger").isNotEmpty())
     }
 
     @Test fun featuresByLevelAndSubclass() {
-        val lvl1 = c.featuresFor(CharacterClass.BARBARIAN, upToLevel = 1).map { it.name }
+        val lvl1 = c.featuresFor("Barbarian", upToLevel = 1).map { it.name }
         assertTrue("Rage" in lvl1, lvl1.toString())
-        assertTrue(c.featuresFor(CharacterClass.BARBARIAN, upToLevel = 1).all { it.level == 1 })
-        val noSub = c.featuresFor(CharacterClass.BARBARIAN, "", 3).map { it.name }
+        assertTrue(c.featuresFor("Barbarian", upToLevel = 1).all { it.level == 1 })
+        val noSub = c.featuresFor("Barbarian", "", 3).map { it.name }
         assertTrue("Frenzy" !in noSub)
         // A short typed name finds the full subclass.
-        val berserker = c.featuresFor(CharacterClass.BARBARIAN, "Berserker", 3).map { it.name }
+        val berserker = c.featuresFor("Barbarian", "Berserker", 3).map { it.name }
         assertTrue("Frenzy" in berserker, berserker.toString())
-        assertEquals("Path of the Berserker", c.subclassFor(CharacterClass.BARBARIAN, "berserker")?.name)
-        assertNull(c.subclassFor(CharacterClass.BARBARIAN, "Zealot"))
+        assertEquals("Path of the Berserker", c.subclassFor("Barbarian", "berserker")?.name)
+        assertNull(c.subclassFor("Barbarian", "Zealot"))
         // Level order.
-        val all = c.featuresFor(CharacterClass.WIZARD, "Evoker")
+        val all = c.featuresFor("Wizard", "Evoker")
         assertEquals(all.sortedBy { it.level }.map { it.level }, all.map { it.level })
     }
 
@@ -90,7 +90,7 @@ class CompendiumTest {
         assertEquals("Corrected text", merged.spell("Fireball")?.description)
         assertEquals(c.spells.size + 1, merged.spells.size)
         assertEquals(listOf("Divine Fury"),
-            merged.featuresFor(CharacterClass.BARBARIAN, "Zealot", 3).filter { it.subclass != null }.map { it.name })
+            merged.featuresFor("Barbarian", "Zealot", 3).filter { it.subclass != null }.map { it.name })
     }
 
     @Test fun packRoundTripAndValidation() {

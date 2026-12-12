@@ -43,6 +43,7 @@ fun CharacterSheetScreen(
     onUpdate: ((Character) -> Character) -> Unit,
     onImport: (Uri, (String, ContentPack?) -> Unit) -> Unit,
     onEdit: () -> Unit,
+    onLevelUp: () -> Unit,
     onBack: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -63,7 +64,7 @@ fun CharacterSheetScreen(
                     Column {
                         Text(character.name)
                         Text(
-                            "Level ${character.level} ${character.characterClass.displayName}",
+                            character.classSummary,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -75,6 +76,9 @@ fun CharacterSheetScreen(
                 },
                 actions = {
                     TextButton(onClick = { diceTray = true }) { Text("d20") }
+                    if (character.level < 20) {
+                        TextButton(onClick = onLevelUp) { Text("Level up") }
+                    }
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit character")
                     }

@@ -54,6 +54,7 @@ import com.dndapp.core.expendPactSlot
 import com.dndapp.core.expendSlot
 import com.dndapp.core.highestSlotLevel
 import com.dndapp.core.isPactCaster
+import com.dndapp.core.hasPactMagic
 import com.dndapp.core.maxSpellSlots
 import com.dndapp.core.pactSlotsLevel
 import com.dndapp.core.pactSlotsMax
@@ -78,17 +79,17 @@ fun SpellsTab(
     var rolling by remember { mutableStateOf<Spell?>(null) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun doCast(spell: Spell, slotLevel: Int, ritual: Boolean = false) {
-        val after = c.castSpell(spell, slotLevel, ritual)
+    fun doCast(spell: Spell, slotLevel: Int, ritual: Boolean = false, pact: Boolean = c.isPactCaster) {
+        val after = c.castSpell(spell, slotLevel, ritual, pact)
         if (after == null) {
             showMessage("No spell slot left for ${spell.name}.")
             return
         }
-        onUpdate { it.castSpell(spell, slotLevel, ritual) ?: it }
+        onUpdate { it.castSpell(spell, slotLevel, ritual, pact) ?: it }
         val how = when {
             spell.level == 0 -> ""
             ritual -> " as a ritual"
-            c.isPactCaster -> " with a Pact slot"
+            pact -> " with a Pact slot"
             else -> " with a ${ordinal(slotLevel)}-level slot"
         }
         val conc = if (spell.concentration && c.concentratingOn != null && c.concentratingOn != spell.name) {
@@ -98,7 +99,9 @@ fun SpellsTab(
     }
 
     fun onCastClicked(spell: Spell) {
-        val needsChoice = spell.level > 0 && (spell.ritual || (!c.isPactCaster && c.highestSlotLevel > spell.level))
+        // Multiclassed Warlocks pick between a Pact slot and a regular one.
+        val needsChoice = spell.level > 0 &&
+            (spell.ritual || (c.hasPactMagic && !c.isPactCaster) || (!c.isPactCaster && c.highestSlotLevel > spell.level))
         if (needsChoice) casting = spell else doCast(spell, if (c.isPactCaster) c.pactSlotsLevel else spell.level)
     }
 
@@ -183,12 +186,12 @@ fun SpellsTab(
     if (browsing) {
         SpellBrowser(
             compendium = compendium,
-            characterClass = c.characterClass,
+            classNames = c.classes.map { it.name },
             known = c.spells.map { it.name.lowercase() }.toSet(),
-            onAdd = { entry ->
+            onAdd = { entry, fromClass ->
                 onUpdate { ch ->
                     if (ch.spells.any { it.name.equals(entry.name, ignoreCase = true) }) ch
-                    else ch.copy(spells = ch.spells + entry.toSpell())
+                    else ch.copy(spells = ch.spells + entry.toSpell().copy(sourceClass = fromClass ?: ""))
                 }
                 showMessage("Added ${entry.name}.")
             },
@@ -225,16 +228,17 @@ fun SpellsTab(
             title = { Text("Cast ${spell.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (c.isPactCaster) {
+                    if (c.hasPactMagic && spell.level <= c.pactSlotsLevel) {
                         OutlinedButton(
-                            onClick = { doCast(spell, c.pactSlotsLevel); casting = null },
+                            onClick = { doCast(spell, c.pactSlotsLevel, pact = true); casting = null },
                             enabled = c.pactSlotsRemaining > 0,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Pact slot (${ordinal(c.pactSlotsLevel)} level, ${c.pactSlotsRemaining} left)") }
-                    } else {
+                    }
+                    if (!c.isPactCaster) {
                         (spell.level..9).filter { c.maxSpellSlots[it - 1] > 0 }.forEach { lvl ->
                             OutlinedButton(
-                                onClick = { doCast(spell, lvl); casting = null },
+                                onClick = { doCast(spell, lvl, pact = false); casting = null },
                                 enabled = c.slotsRemaining(lvl) > 0,
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text("${ordinal(lvl)}-level slot (${c.slotsRemaining(lvl)} left)") }
@@ -258,9 +262,9 @@ fun SpellsTab(
 @Composable
 private fun SlotsCard(c: Character, onUpdate: ((Character) -> Character) -> Unit) {
     val levels = (1..9).filter { c.maxSpellSlots[it - 1] > 0 }
-    if (levels.isEmpty() && !c.isPactCaster) {
+    if (levels.isEmpty() && !c.hasPactMagic) {
         Text(
-            "${c.characterClass.displayName}s don't have spell slots. You can still list spells from feats or species traits below.",
+            "No spell slots. You can still list spells from feats or species traits below.",
             style = MaterialTheme.typography.bodyMedium,
         )
         return
@@ -269,7 +273,7 @@ private fun SlotsCard(c: Character, onUpdate: ((Character) -> Character) -> Unit
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Spell slots", style = MaterialTheme.typography.titleMedium)
             Text("Filled = available. Tap to use or restore one.", style = MaterialTheme.typography.bodySmall)
-            if (c.isPactCaster) {
+            if (c.hasPactMagic) {
                 SlotRow(
                     label = "Pact (${ordinal(c.pactSlotsLevel)})",
                     max = c.pactSlotsMax,

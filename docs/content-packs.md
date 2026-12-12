@@ -1,12 +1,16 @@
 # Content packs
 
-Party Sheet gets its spells, class features, subclasses, species, backgrounds,
-feats and items from **content packs**: JSON files in the format below.
+Party Sheet gets its spells, custom classes, class features, subclasses,
+species, backgrounds, feats and items from **content packs**: JSON files in
+the format below.
 
 - The app ships with one pack, `core/src/main/resources/packs/srd-5.2.json`:
   the free System Reference Document 5.2 (see Attribution below).
 - Each player can import more packs on their phone: gear icon on the character
-  list > **Import pack**. Imported packs are stored in the app's private files
+  list (**Settings**) > **Import pack**.
+- Players can also make their own classes, subclasses, species and backgrounds
+  in the app (**Settings > Custom content**). They're stored as a pack with the
+  id `my-custom-content` and can be sent to others with the share button. Imported packs are stored in the app's private files
   and never leave the phone.
 - When two packs have an entry with the same name, the one imported last wins.
   Class features match on class + subclass + level + name.
@@ -62,6 +66,28 @@ mangle an entry. If it does:
   "id": "my-homebrew",
   "name": "Our homebrew",
   "attribution": "",
+  "classes": [
+    {
+      "name": "Blood Hunter",
+      "hitDie": 10,
+      "casterType": "none",
+      "spellcastingAbility": null,
+      "savingThrows": ["Strength", "Intelligence"],
+      "primaryAbility": ["Strength", "Dexterity"],
+      "primaryAbilityAll": false,
+      "skillChoices": 3,
+      "skillOptions": ["Acrobatics", "Arcana", "Athletics", "Insight", "Investigation", "Survival"],
+      "weaponTraining": ["Simple weapons", "Martial weapons"],
+      "armorTraining": ["Light armor", "Medium armor", "Shields"],
+      "multiclassTraining": ["Martial weapons", "Light armor", "Shields"],
+      "multiclassSkillChoices": 0,
+      "subclassLevel": 3,
+      "featLevels": [4, 8, 12, 16, 19],
+      "cantripsKnown": [],
+      "preparedSpells": [],
+      "description": "..."
+    }
+  ],
   "spells": [
     {
       "name": "Frost Lance",
@@ -83,7 +109,8 @@ mangle an entry. If it does:
     { "className": "Barbarian", "subclass": "Path of the Zealot", "level": 3, "name": "Divine Fury", "description": "..." }
   ],
   "subclasses": [
-    { "className": "Barbarian", "name": "Path of the Zealot", "summary": "Rage in Ecstatic Union with a God", "description": "..." }
+    { "className": "Barbarian", "name": "Path of the Zealot", "summary": "Rage in Ecstatic Union with a God", "description": "..." },
+    { "className": "Blood Hunter", "name": "Order of the Mutant", "casterType": "third", "spellcastingAbility": "Wisdom" }
   ],
   "species": [
     {
@@ -127,12 +154,35 @@ Rules:
 - `format` must be `party-sheet-pack`; `id` is 1–64 letters, digits, `.`, `-` or `_`,
   and can't be `srd-5.2`. Importing a pack with the same `id` again replaces it.
 - Every list is optional. Unknown fields are ignored.
-- `level` is 0 for cantrips. `classes` and `className` use the 12 class names.
+- `level` is 0 for cantrips. `classes` and `className` use the 12 class names
+  or the name of a custom class (from this or another pack).
 - `subclass: null` means every member of the class gets the feature.
   The character's typed subclass matches loosely ("Zealot" finds "Path of the Zealot").
 - `concentration` is separate from `duration` ("up to 1 minute"), and casting
   time doesn't include "or Ritual" (use `ritual: true`).
 - Descriptions are plain text; `**bold**` markers are shown as plain text.
+
+Classes:
+
+- The twelve 2024 classes are built in; list only new classes. A pack class
+  with the same name as a built-in one replaces it.
+- `hitDie` is 6, 8, 10 or 12. `casterType` is `none`, `full` (Wizard),
+  `half` (Paladin), `third` (Eldritch Knight) or `pact` (Warlock).
+- Ability names can be full (`"Intelligence"`) or short (`"INT"`).
+- `savingThrows` only apply to the class a character starts with (2024
+  multiclassing). `multiclassTraining` and `multiclassSkillChoices` are what
+  a character gets when taking the class later.
+- `primaryAbility` is what needs 13 to multiclass: with `primaryAbilityAll`
+  false any one is enough (Fighter: Strength or Dexterity), with true all of
+  them are needed (Monk: Dexterity and Wisdom).
+- Training names: `Simple weapons`, `Martial weapons`, `Light armor`,
+  `Medium armor`, `Heavy armor`, `Shields`.
+- `featLevels` are class levels with an Ability Score Improvement (19 is the
+  Epic Boon). `cantripsKnown` and `preparedSpells` are optional lists of 20
+  numbers (class levels 1 to 20) used by the level up screen.
+- Class features go in `classFeatures` with `"subclass": null`.
+- A subclass with `casterType` (`"third"`) and `spellcastingAbility` adds
+  spellcasting to a class that has none.
 
 Items:
 

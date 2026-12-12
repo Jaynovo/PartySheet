@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -47,10 +49,12 @@ import androidx.compose.ui.unit.dp
 import com.dndapp.core.Ability
 import com.dndapp.core.AbilityScores
 import com.dndapp.core.Character
-import com.dndapp.core.CharacterClass
+import com.dndapp.core.BuiltInClasses
+import com.dndapp.core.ClassEntry
+import com.dndapp.core.ClassLevel
 import com.dndapp.core.Skill
+import com.dndapp.core.skillFromName
 import com.dndapp.core.Training
-import com.dndapp.core.training
 import com.dndapp.core.abilityModifier
 import com.dndapp.core.calculatedMaxHp
 import com.dndapp.core.formatModifier
@@ -68,9 +72,10 @@ fun EditCharacterScreen(
     onCancel: () -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
-    var cls by remember { mutableStateOf(initial?.characterClass ?: CharacterClass.FIGHTER) }
-    var subclass by remember { mutableStateOf(initial?.subclass ?: "") }
-    var level by remember { mutableStateOf(initial?.level ?: 1) }
+    var rows by remember {
+        mutableStateOf(initial?.classes?.map { ClassRow(it.name, it.level, it.subclass) } ?: listOf(ClassRow("Fighter", 1, "")))
+    }
+    var hpPerLevel by remember { mutableStateOf((initial?.hpPerLevelBonus ?: 0).takeIf { it != 0 }?.toString() ?: "") }
     var species by remember { mutableStateOf(initial?.species ?: "") }
     var background by remember { mutableStateOf(initial?.background ?: "") }
     var abilities by remember { mutableStateOf(initial?.abilities ?: AbilityScores()) }
@@ -83,27 +88,38 @@ fun EditCharacterScreen(
     var proficient by remember { mutableStateOf(initial?.skillProficiencies ?: emptySet()) }
     var expertise by remember { mutableStateOf(initial?.expertise ?: emptySet()) }
 
-    val calcHp = calculatedMaxHp(cls, level, abilities.con)
-    val canSave = name.isNotBlank()
+    // The rows as the rules see them. A class from a pack that's no longer loaded keeps its saved numbers.
+    val classLevels = rows.mapIndexed { i, r ->
+        compendium.classLevelFor(r.name, r.level, r.subclass.trim(), first = i == 0)
+            ?: initial?.classNamed(r.name)?.copy(level = r.level, subclass = r.subclass.trim())
+            ?: ClassLevel(name = r.name, level = r.level, subclass = r.subclass.trim())
+    }
+    val classTraining = classLevels.flatMap { it.training }.toSet()
+    val saves = classLevels.flatMap { it.savingThrows }.toSet()
+    val totalLevel = rows.sumOf { it.level }
+    val perLevelBonus = hpPerLevel.toIntOrNull() ?: 0
+    val calcHp = calculatedMaxHp(classLevels, abilities.con) + (initial?.hpRollAdjustment ?: 0) + perLevelBonus * totalLevel
+    val canSave = name.isNotBlank() && totalLevel <= 20
 
     fun save() {
         val override = if (customHp) customHpText.toIntOrNull()?.coerceAtLeast(1) else null
         val defaultAc = 10 + abilityModifier(abilities.dex)
-        val base = initial ?: newCharacter(name.trim(), cls, level, abilities)
+        val base = initial ?: newCharacter(name.trim(), BuiltInClasses.FIGHTER, 1, abilities)
         val updated = base.copy(
             name = name.trim(),
-            characterClass = cls,
-            subclass = subclass.trim(),
-            level = level,
+            classes = classLevels,
+            hpPerLevelBonus = perLevelBonus,
             species = species.trim(),
             background = background.trim(),
             abilities = abilities,
             armorClass = ac.toIntOrNull() ?: defaultAc,
             autoArmorClass = autoAc,
-            extraTraining = extraTraining - cls.training,
+            extraTraining = extraTraining - classTraining,
             speed = speed.toIntOrNull() ?: 30,
             maxHpOverride = override,
             skillProficiencies = proficient,
+            feats = compendium.backgroundNamed(background.trim())?.feat?.takeIf { it.isNotBlank() && background.trim() != initial?.background }
+                ?.let { f -> if (base.feats.any { it.equals(f, ignoreCase = true) }) base.feats else base.feats + f } ?: base.feats,
             expertise = expertise,
         )
         val result = if (initial == null) {
@@ -149,28 +165,60 @@ fun EditCharacterScreen(
                 label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
 
-            ClassPicker(cls, onPick = { cls = it })
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Level", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Stepper(value = level, onChange = { level = it }, range = 1..20)
+            SectionTitle("Class")
+            if (initial != null) {
+                Text(
+                    "To gain a level, use Level up on the sheet: it walks you through HP, features and choices. Change levels here only to fix mistakes.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-
-            OutlinedTextField(
-                value = subclass, onValueChange = { subclass = it },
-                label = { Text("Subclass (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            Suggestions(compendium.subclassesOf(cls).map { it.name }, subclass) { subclass = it }
+            rows.forEachIndexed { i, row ->
+                ClassRowEditor(
+                    row = row,
+                    index = i,
+                    compendium = compendium,
+                    taken = rows.map { it.name }.toSet() - row.name,
+                    maxLevel = 20 - (totalLevel - row.level),
+                    abilities = abilities,
+                    onChange = { new -> rows = rows.toMutableList().also { it[i] = new } },
+                    onRemove = if (i > 0) ({ rows = rows.filterIndexed { j, _ -> j != i } }) else null,
+                )
+            }
+            if (totalLevel < 20) {
+                OutlinedButton(
+                    onClick = {
+                        val next = compendium.classes.firstOrNull { c -> rows.none { it.name.equals(c.name, true) } }
+                        if (next != null) rows = rows + ClassRow(next.name, 1, "")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Add another class (multiclass)") }
+            }
+            Text("Character level $totalLevel", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
                 value = species, onValueChange = { species = it },
                 label = { Text("Species") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            Suggestions(compendium.species.map { it.name }, species) { species = it }
+            Suggestions(compendium.species.map { it.name }, species) { picked ->
+                species = picked
+                // A species sets your base speed.
+                compendium.speciesNamed(picked)?.let { speed = it.speed.toString() }
+            }
             OutlinedTextField(
                 value = background, onValueChange = { background = it },
                 label = { Text("Background") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            Suggestions(compendium.backgrounds.map { it.name }, background) { background = it }
+            Suggestions(compendium.backgrounds.map { it.name }, background) { picked ->
+                background = picked
+                // A background gives skill proficiencies (and an Origin feat, added on save).
+                compendium.backgroundNamed(picked)?.let { bg -> proficient = proficient + bg.skills.mapNotNull(::skillFromName) }
+            }
+            compendium.backgroundNamed(background)?.let { bg ->
+                val hints = listOfNotNull(
+                    bg.abilityScores.takeIf { it.isNotEmpty() }?.let { "Raise ${it.joinToString("/")} (+2/+1 or +1/+1/+1) in your scores below." },
+                    bg.feat.takeIf { it.isNotBlank() }?.let { "Origin feat: $it (added to your feats when you save)." },
+                )
+                hints.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
 
             SectionTitle("Ability scores")
             Text(
@@ -183,7 +231,7 @@ fun EditCharacterScreen(
                         Text(a.fullName, style = MaterialTheme.typography.titleMedium)
                         Text(
                             "Modifier ${formatModifier(abilityModifier(abilities[a]))}" +
-                                if (a in cls.savingThrows) " · save proficiency" else "",
+                                if (a in saves) " · save proficiency" else "",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -222,7 +270,7 @@ fun EditCharacterScreen(
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Training.entries.forEach { t ->
-                    val fromClass = t in cls.training
+                    val fromClass = t in classTraining
                     FilterChip(
                         selected = fromClass || t in extraTraining,
                         enabled = !fromClass,
@@ -233,8 +281,13 @@ fun EditCharacterScreen(
             }
 
             Text(
-                "Max HP: $calcHp (d${cls.hitDie} hit die, fixed values per level)",
+                "Max HP: $calcHp (" + classLevels.joinToString { "d${it.hitDie}" } + " hit dice, fixed values per level" +
+                    (if ((initial?.hpRollAdjustment ?: 0) != 0) ", plus rolled HP" else "") + ")",
                 style = MaterialTheme.typography.bodyMedium,
+            )
+            NumberField(
+                value = hpPerLevel, onValueChange = { hpPerLevel = it },
+                label = "Extra HP per level (Tough: 2, Dwarven Toughness: 1)", modifier = Modifier.fillMaxWidth(),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = customHp, onCheckedChange = { customHp = it })
@@ -294,18 +347,68 @@ private fun Suggestions(options: List<String>, current: String, onPick: (String)
     }
 }
 
+/** One class the character has levels in, as edited on this screen. */
+private data class ClassRow(val name: String, val level: Int, val subclass: String)
+
 @Composable
-private fun ClassPicker(selected: CharacterClass, onPick: (CharacterClass) -> Unit) {
+private fun ClassRowEditor(
+    row: ClassRow,
+    index: Int,
+    compendium: Compendium,
+    taken: Set<String>,
+    maxLevel: Int,
+    abilities: AbilityScores,
+    onChange: (ClassRow) -> Unit,
+    onRemove: (() -> Unit)?,
+) {
+    val entry = compendium.classNamed(row.name)
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    ClassPicker(
+                        selected = row.name,
+                        hitDie = entry?.hitDie,
+                        options = compendium.classes.filter { it.name !in taken },
+                        onPick = { onChange(row.copy(name = it.name, subclass = "")) },
+                    )
+                }
+                if (onRemove != null) {
+                    IconButton(onClick = onRemove) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${row.name}") }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (index == 0) "Level (starting class)" else "Level", modifier = Modifier.weight(1f))
+                Stepper(value = row.level, onChange = { onChange(row.copy(level = it)) }, range = 1..maxLevel.coerceAtLeast(row.level))
+            }
+            if (index > 0 && entry != null && !entry.meetsMulticlassRequirement(abilities)) {
+                Text(
+                    "Multiclassing into ${entry.name} needs ${entry.multiclassRequirementText}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            OutlinedTextField(
+                value = row.subclass, onValueChange = { onChange(row.copy(subclass = it)) },
+                label = { Text("Subclass (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Suggestions(compendium.subclassesOf(row.name).map { it.name }, row.subclass) { onChange(row.copy(subclass = it)) }
+        }
+    }
+}
+
+@Composable
+private fun ClassPicker(selected: String, hitDie: Int?, options: List<ClassEntry>, onPick: (ClassEntry) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("Class: ${selected.displayName} (d${selected.hitDie})", modifier = Modifier.weight(1f))
+            Text("Class: $selected" + (hitDie?.let { " (d$it)" } ?: ""), modifier = Modifier.weight(1f))
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            CharacterClass.entries.forEach { c ->
+            options.forEach { c ->
                 DropdownMenuItem(
-                    text = { Text(c.displayName) },
+                    text = { Text(if (BuiltInClasses.named(c.name) == null) "${c.name} (custom)" else c.name) },
                     onClick = { onPick(c); open = false },
                 )
             }

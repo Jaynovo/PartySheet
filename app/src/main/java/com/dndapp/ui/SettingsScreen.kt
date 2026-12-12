@@ -2,6 +2,7 @@ package com.dndapp.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +18,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -41,15 +45,19 @@ import android.net.Uri
 import com.dndapp.core.Compendium
 import com.dndapp.core.ContentPack
 import com.dndapp.data.ContentRepository
+import com.dndapp.data.ThemeMode
 import kotlinx.coroutines.launch
 
-/** Lists the loaded content packs and imports new ones. */
+/** App settings: light/dark theme, custom content, and the loaded rules content packs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ContentScreen(
+fun SettingsScreen(
     compendium: Compendium,
+    themeMode: ThemeMode,
+    onThemeMode: (ThemeMode) -> Unit,
     onImport: (Uri, (String) -> Unit) -> Unit,
     onRemove: (String) -> Unit,
+    onOpenCustom: () -> Unit,
     onBack: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -62,7 +70,7 @@ fun ContentScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Rules content") },
+                title = { Text("Settings") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
@@ -83,8 +91,45 @@ fun ContentScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                Text("Theme", style = MaterialTheme.typography.titleLarge)
+            }
+            item {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    ThemeMode.entries.forEachIndexed { i, mode ->
+                        SegmentedButton(
+                            selected = themeMode == mode,
+                            onClick = { onThemeMode(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index = i, count = ThemeMode.entries.size),
+                        ) { Text(mode.label) }
+                    }
+                }
+            }
+            item {
                 Text(
-                    "${compendium.spells.size} spells, ${compendium.classFeatures.size} class features, " +
+                    "System follows your phone's dark mode setting.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            item {
+                Text("Custom content", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+            }
+            item {
+                Card(Modifier.fillMaxWidth().clickable(onClick = onOpenCustom)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Your classes, subclasses, species and backgrounds", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Make homebrew entries on this phone. They show up when you create or edit a character.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+            item {
+                Text("Rules content", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+            }
+            item {
+                Text(
+                    "${compendium.classes.size} classes, ${compendium.spells.size} spells, ${compendium.classFeatures.size} class features, " +
                         "${compendium.subclasses.size} subclasses, ${compendium.species.size} species, " +
                         "${compendium.backgrounds.size} backgrounds and ${compendium.feats.size} feats loaded.",
                     style = MaterialTheme.typography.bodyMedium,

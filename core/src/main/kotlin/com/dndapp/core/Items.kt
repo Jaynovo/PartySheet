@@ -182,21 +182,11 @@ const val MAX_ATTUNED = 3
 // Training (proficiency) with weapons and armor
 // ---------------------------------------------------------------------------
 
-val CharacterClass.training: Set<Training>
-    get() = when (this) {
-        CharacterClass.BARBARIAN, CharacterClass.RANGER -> setOf(
-            Training.SIMPLE_WEAPONS, Training.MARTIAL_WEAPONS,
-            Training.LIGHT_ARMOR, Training.MEDIUM_ARMOR, Training.SHIELDS,
-        )
-        CharacterClass.FIGHTER, CharacterClass.PALADIN -> Training.entries.toSet()
-        CharacterClass.CLERIC -> setOf(Training.SIMPLE_WEAPONS, Training.LIGHT_ARMOR, Training.MEDIUM_ARMOR, Training.SHIELDS)
-        CharacterClass.DRUID -> setOf(Training.SIMPLE_WEAPONS, Training.LIGHT_ARMOR, Training.SHIELDS)
-        CharacterClass.BARD, CharacterClass.ROGUE, CharacterClass.WARLOCK -> setOf(Training.SIMPLE_WEAPONS, Training.LIGHT_ARMOR)
-        CharacterClass.MONK, CharacterClass.SORCERER, CharacterClass.WIZARD -> setOf(Training.SIMPLE_WEAPONS)
-    }
+/** Training from the character's classes (full for the starting class, the multiclass set for others). */
+val Character.classTraining: Set<Training> get() = classes.flatMap { it.training }.toSet()
 
 /** Class training plus anything from species, feats or subclass the player ticked. */
-val Character.allTraining: Set<Training> get() = characterClass.training + extraTraining
+val Character.allTraining: Set<Training> get() = classTraining + extraTraining
 
 fun Character.isProficientWith(item: Item): Boolean {
     item.proficient?.let { return it }
@@ -207,8 +197,8 @@ fun Character.isProficientWith(item: Item): Boolean {
             WeaponCategory.MARTIAL -> Training.MARTIAL_WEAPONS in t ||
                 // 2024: Monks are trained with Martial weapons that have the Light property,
                 // Rogues with those that have Finesse or Light.
-                (characterClass == CharacterClass.MONK && item.isLight) ||
-                (characterClass == CharacterClass.ROGUE && (item.isLight || item.isFinesse))
+                (hasClass("Monk") && item.isLight) ||
+                (hasClass("Rogue") && (item.isLight || item.isFinesse))
         }
         ItemKind.ARMOR -> when (item.armorCategory) {
             ArmorCategory.LIGHT -> Training.LIGHT_ARMOR in t
@@ -252,11 +242,11 @@ fun Character.calculateArmorClass(): ArmorClassResult {
     if (armor == null) {
         val options = buildList {
             add(Triple(10 + dex, "Unarmored 10 + Dex ${formatModifier(dex)}", true))
-            if (characterClass == CharacterClass.BARBARIAN) {
+            if (hasClass("Barbarian")) {
                 val con = modifier(Ability.CON)
                 add(Triple(10 + dex + con, "Unarmored Defense 10 + Dex ${formatModifier(dex)} + Con ${formatModifier(con)}", true))
             }
-            if (characterClass == CharacterClass.MONK && shield == null) {
+            if (hasClass("Monk") && shield == null) {
                 val wis = modifier(Ability.WIS)
                 add(Triple(10 + dex + wis, "Unarmored Defense 10 + Dex ${formatModifier(dex)} + Wis ${formatModifier(wis)}", true))
             }

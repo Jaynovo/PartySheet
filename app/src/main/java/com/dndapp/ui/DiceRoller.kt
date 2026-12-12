@@ -42,6 +42,7 @@ import com.dndapp.core.highestSlotLevel
 import com.dndapp.core.roll
 import com.dndapp.core.rollD20
 import com.dndapp.core.spellAttackBonus
+import com.dndapp.core.spellcastingAbilityFor
 import com.dndapp.core.spellDice
 import com.dndapp.core.spellSaveDc
 
@@ -201,11 +202,12 @@ fun SpellRollDialog(c: Character, spell: Spell, onDismiss: () -> Unit) {
                 } else {
                     Text("${dice.dice} ${dice.effect}".trim(), style = MaterialTheme.typography.titleMedium)
                     dice.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    val dc = c.spellSaveDc
+                    val castingAbility = c.spellcastingAbilityFor(spell)
+                    val dc = castingAbility?.let { c.spellSaveDc(it) }
                     if (dice.save != null && dc != null) {
                         Text("Targets make a DC $dc ${dice.save!!.fullName} saving throw.", style = MaterialTheme.typography.bodySmall)
                     }
-                    val atk = c.spellAttackBonus
+                    val atk = castingAbility?.let { c.spellAttackBonus(it) }
                     if (dice.attackRoll && atk != null) {
                         RollModeChips(mode) { mode = it }
                         hit?.let { D20Card("Spell attack", it) }

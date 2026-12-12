@@ -36,34 +36,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.dndapp.core.CharacterClass
 import com.dndapp.core.Compendium
 import com.dndapp.core.SpellEntry
 
-/** Full-screen list of every loaded spell, filtered by class, level and search text. */
+/**
+ * Full-screen list of every loaded spell, filtered by class, level and search text.
+ * [onAdd] gets the spell and the class list it was picked from (null: "All").
+ * [maxLevel] hides spells above that level (level up: what the class can prepare).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpellBrowser(
     compendium: Compendium,
-    characterClass: CharacterClass,
+    classNames: List<String>,
     known: Set<String>,
-    onAdd: (SpellEntry) -> Unit,
+    onAdd: (SpellEntry, String?) -> Unit,
     onDismiss: () -> Unit,
+    maxLevel: Int? = null,
+    title: String = "Spells",
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    // Classes without a spell list start on "All" (for feats like Magic Initiate).
-    var classOnly by rememberSaveable {
-        mutableStateOf(compendium.searchSpells(cls = characterClass).isNotEmpty())
+    // Start on the first class with a spell list; classes without one start on "All" (for feats like Magic Initiate).
+    var cls by rememberSaveable {
+        mutableStateOf(classNames.firstOrNull { compendium.searchSpells(cls = it).isNotEmpty() })
     }
     var level by rememberSaveable { mutableStateOf<Int?>(null) }
     var expanded by remember { mutableStateOf<String?>(null) }
-    val results = compendium.searchSpells(query, if (classOnly) characterClass else null, level)
+    val results = compendium.searchSpells(query, cls, level, maxLevel)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Spells") },
+                    title = { Text(title) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                     },
@@ -77,12 +82,17 @@ fun SpellBrowser(
                         label = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = classOnly, onClick = { classOnly = !classOnly },
-                            label = { Text("${characterClass.displayName} list") },
-                        )
+                        FilterChip(selected = cls == null, onClick = { cls = null }, label = { Text("All classes") })
+                        classNames.forEach { name ->
+                            FilterChip(
+                                selected = cls == name, onClick = { cls = if (cls == name) null else name },
+                                label = { Text("$name list") },
+                            )
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = level == null, onClick = { level = null }, label = { Text("All levels") })
-                        (0..9).forEach { l ->
+                        (0..(maxLevel ?: 9)).forEach { l ->
                             FilterChip(
                                 selected = level == l, onClick = { level = if (level == l) null else l },
                                 label = { Text(if (l == 0) "Cantrip" else l.toString()) },
@@ -112,7 +122,7 @@ fun SpellBrowser(
                                             style = MaterialTheme.typography.bodySmall,
                                         )
                                     }
-                                    FilledTonalButton(onClick = { onAdd(spell) }, enabled = !have) {
+                                    FilledTonalButton(onClick = { onAdd(spell, cls) }, enabled = !have) {
                                         Text(if (have) "Added" else "Add")
                                     }
                                 }
