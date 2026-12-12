@@ -55,6 +55,13 @@ SUBCLASSES = {
     "Wizard": ["Abjurer", "Diviner", "Evoker", "Illusionist"],
 }
 
+# The levels at which each class's subclasses gain features in the 2024 rules.
+SUBCLASS_LEVELS = {
+    "Barbarian": [3, 6, 10, 14], "Bard": [3, 6, 14], "Cleric": [3, 6, 17], "Druid": [3, 6, 10, 14],
+    "Fighter": [3, 7, 10, 15, 18], "Monk": [3, 6, 11, 17], "Paladin": [3, 7, 15, 20], "Ranger": [3, 7, 11, 15],
+    "Rogue": [3, 9, 13, 17], "Sorcerer": [3, 6, 14, 18], "Warlock": [3, 6, 10, 14], "Wizard": [3, 6, 10, 14],
+}
+
 SPECIES = ["Aasimar", "Dragonborn", "Dwarf", "Elf", "Gnome", "Goliath", "Halfling", "Human", "Orc", "Tiefling"]
 
 SCHOOLS = "Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation"
@@ -116,10 +123,13 @@ def fix_heading_name(name):
 
 def feature_head(text):
     """(level, name) for a "Level 3: Feature Name" heading, tolerating scan noise."""
-    m = re.match(r"^\s*L?\s*E\s*V\s*E\s*L\s*(\d)\s*(\d?)\s*[:;]\s*(.+)$", text, re.I)
+    m = re.match(r"^\s*L?\s*E\s*V\s*E\s*L\s*([\dIl|\]O])\s*([\dIl|\]O]?)\s*[:;]\s*(.+)$", text, re.I)
     if not m:
         return None
-    level = int(m.group(1) + m.group(2))
+    digits = (m.group(1) + m.group(2)).translate(str.maketrans("Il|]Oo", "111100"))
+    if not digits.isdigit():
+        return None
+    level = int(digits)
     name = fix_heading_name(m.group(3))
     return (level, name) if 1 <= level <= 20 and name else None
 
@@ -154,48 +164,30 @@ def read_lines(pdf_path, page_spec):
     for pno in parse_pages(page_spec, doc.page_count):
         page = doc[pno]
         width, height = page.rect.width, page.rect.height
-        spans = []
+        raw = []
+        # MuPDF's own lines. (Regrouping spans by baseline was tried and mixed up
+        # the text of scanned books, so headings are matched loosely instead.)
         for block in page.get_text("dict")["blocks"]:
             for ln in block.get("lines", []):
-                for sp in ln["spans"]:
-                    if not sp["text"].strip():
-                        continue
-                    base = sp["origin"][1]
-                    if base < height * 0.05 or base > height * 0.955:
-                        continue  # running headers, footers, page numbers
+                spans = [sp for sp in ln["spans"] if sp["text"].strip()]
+                if not spans:
+                    continue
+                x0, y0 = ln["bbox"][0], ln["bbox"][1]
+                if y0 < height * 0.04 or y0 > height * 0.95:
+                    continue  # running headers, footers, page numbers
+                text = " ".join("".join(sp["text"] for sp in ln["spans"]).split())
+                lead = ""
+                for sp in spans:
                     bold = bool(sp["flags"] & 16) or "bold" in sp["font"].lower()
-                    col = 0 if sp["bbox"][0] < width / 2 else 1
-                    spans.append((col, base, sp["bbox"][0], sp["bbox"][2], sp["text"], max(sp["size"], 1.0), bold))
-        # Group spans that share a baseline. MuPDF can split one printed line into
-        # several (a larger first letter, small caps), which breaks headings apart.
-        spans.sort(key=lambda r: (r[0], r[1], r[2]))
-        groups = []
-        for sp in spans:
-            g = groups[-1] if groups else None
-            near = g and g[0][0] == sp[0] and abs(g[0][1] - sp[1]) <= 0.35 * max(g[0][5], sp[5])
-            # Same baseline but far to the right: a separate piece of text (label, caption).
-            if near and sp[2] - max(x[3] for x in g) <= 3 * max(sp[5], max(x[5] for x in g)):
-                g.append(sp)
-            else:
-                groups.append([sp])
-        for g in groups:
-            g.sort(key=lambda r: r[2])
-            text, lead, lead_open, prev_x1 = "", "", True, None
-            for col, base, x0, x1, t, size, bold in g:
-                if prev_x1 is not None and x0 - prev_x1 > 0.2 * size and not text.endswith(" ") and not t.startswith(" "):
-                    text += " "
-                    if lead_open and bold:
-                        lead += " "
-                text += t
-                if lead_open and bold:
-                    lead += t
-                elif not bold:
-                    lead_open = False
-                prev_x1 = x1
-            text = " ".join(text.split())
-            if not text or re.fullmatch(r"\d{1,3}", text) or is_junk(text):
-                continue
-            lines.append(Line(text, " ".join(lead.split()), pno + 1))
+                    if not bold:
+                        break
+                    lead += sp["text"]
+                raw.append((0 if x0 < width / 2 else 1, y0, x0, text, " ".join(lead.split())))
+        raw.sort(key=lambda r: (r[0], round(r[1]), r[2]))
+        for _, _, _, text, lead in raw:
+            if re.fullmatch(r"\d{1,3}", text) or len(text) == 1 or is_junk(text):
+                continue  # page numbers, a heading's split-off first letter, decorations
+            lines.append(Line(text, lead, pno + 1))
     return merge_split_lines(lines)
 
 
@@ -270,6 +262,12 @@ def parse_spells(lines):
                 fields[label] = t[fm.end():].strip()
             elif current and current != "Duration:" and not lines[k].lead:
                 fields[current] += " " + t  # wrapped field, usually Components
+            elif "Duration:" not in fields and any(SPELL_FIELD_RE.match(x.text) for x in lines[k + 1:min(end, k + 4)]):
+                # A stray line between the fields (layout order); more fields follow.
+                # A lowercase start usually continues a long casting time.
+                target = "Casting Time:" if t[:1].islower() and "Casting Time:" in fields else current
+                if target:
+                    fields[target] += " " + t
             else:
                 break
             if current == "Duration:":
@@ -352,6 +350,10 @@ def subclass_heading(ln, cls):
             m = re.search(pattern, ln.text, re.I)
             if not m:
                 continue
+            after = ln.text[m.end():m.end() + 2]
+            glued_word = len(after) == 2 and after[0].isupper() and after[1].islower()  # "DOMAINWield"
+            if after and (after[0] in "'’" or (after[0].isalpha() and not glued_word)):
+                continue  # "HUNTER'S MARK" or "HUNTERS" isn't the Hunter subclass
             part = m.group(0)
             emphasised = part.upper() == part or squash(ln.lead).startswith(key) or squash(ln.lead).endswith(key)
             extra = len(sq) - len(key)
@@ -490,11 +492,26 @@ def parse_feats(lines):
 BACKGROUND_FIELDS = ("Ability Scores:", "Feat:", "Skill Proficiencies:", "Tool Proficiency:", "Equipment:")
 
 
+def background_heading(lines, i):
+    """Index of the background's heading: the nearest short, name-like line above "Ability Scores:"."""
+    for back in range(i - 1, max(-1, i - 5), -1):
+        t = lines[back].text.strip()
+        if (2 < len(t) < 40 and not re.search(r"[\d.,;:()]", t) and t[:1].isupper()
+                and not t.lower().startswith(("choose", "feat", "tool", "skill", "equipment"))):
+            return back
+    return i - 1
+
+
+def background_name(lines, i):
+    t = lines[background_heading(lines, i)].text.strip()
+    return fix_heading_name(t) if t.upper() == t else t
+
+
 def parse_backgrounds(lines):
     anchors = [i for i, ln in enumerate(lines) if ln.text.startswith("Ability Scores:") and i > 0]
     out = []
     for n, i in enumerate(anchors):
-        next_name = anchors[n + 1] - 1 if n + 1 < len(anchors) else len(lines)
+        next_name = background_heading(lines, anchors[n + 1]) if n + 1 < len(anchors) else len(lines)
         end = section_end(lines, i + 1, lambda k: k >= next_name or lines[k].text in SPECIES)
         fields, current, k = {}, None, i
         while k < end:
@@ -513,7 +530,7 @@ def parse_backgrounds(lines):
         def split(v):
             return [x.strip() for x in re.split(r",| and ", v) if x.strip()]
         out.append({
-            "name": lines[i - 1].text,
+            "name": background_name(lines, i),
             "abilityScores": split(fields.get("Ability Scores:", "")),
             "feat": fields.get("Feat:", ""),
             "skills": split(fields.get("Skill Proficiencies:", "")),
@@ -536,6 +553,9 @@ def parse_species(lines):
         if not m:
             continue
         name = m.group(1).strip()
+        import difflib
+        snap = difflib.get_close_matches(name.title(), SPECIES, n=1, cutoff=0.6)
+        name = snap[0] if snap else name  # "Ore" -> "Orc"
         size, speed = "", 30
         for back in lines[max(0, i - 12):i]:
             if back.text.startswith("Size:"):
@@ -601,6 +621,24 @@ def spell_key(name):
     return SPELL_ALIASES.get(k, k)
 
 
+def near_srd(kind, e, srd):
+    """True when e is an SRD entry with a scanning typo in its name ("Abi Lity Score Improvement")."""
+    import difflib
+    name = squash(spell_key(e["name"]) if kind == "spells" else e["name"])
+    if kind == "classFeatures":
+        cls, sub = e["className"].lower(), (e["subclass"] or "").lower()
+        pool = [squash(n) for c, sb, lvl, n in srd[kind] if c == cls and sb == sub and lvl == e["level"]]
+        cutoff = 0.75
+    else:
+        pool = [squash(n) for n in srd[kind]]
+        if kind == "spells":
+            pool += [squash(n) for n in SPELL_ALIASES]  # book names of SRD spells
+        cutoff = 0.85
+    # Same length give or take two letters, so "Thrown Weapon Fighting" isn't taken for "Two Weapon Fighting".
+    pool = [n for n in pool if abs(len(n) - len(name)) <= 2]
+    return bool(name) and bool(difflib.get_close_matches(name, pool, n=1, cutoff=cutoff))
+
+
 def key_of(kind, e):
     if kind == "spells":
         return spell_key(e["name"])
@@ -628,6 +666,14 @@ def print_debug(lines, found, skip_subclasses=()):
             if sub not in have_subs and sub.lower() not in skip_subclasses:
                 key = squash(sub)
                 show(f"subclass {sub}", lambda sq, key=key: key in sq)
+    for cls, subs in SUBCLASSES.items():
+        for sub in subs:
+            if sub.lower() in skip_subclasses or sub not in have_subs:
+                continue
+            got = {f["level"] for f in found["classFeatures"] if f["subclass"] == sub}
+            missing = [lvl for lvl in SUBCLASS_LEVELS[cls] if lvl not in got]
+            if missing:
+                print(f"  subclass {sub}: no feature found for level {', '.join(map(str, missing))}")
     for cls in CLASSES:
         if cls not in have_base:
             key = squash(cls)
@@ -678,8 +724,10 @@ def main():
         seen, kept = set(), []
         for e in entries:
             k = key_of(kind, e)
-            if k in seen or (srd and k in srd[kind]):
+            if k in seen or (srd and (k in srd[kind] or near_srd(kind, e, srd))):
                 continue
+            if kind != "classFeatures" and e["name"].upper() == e["name"]:
+                e["name"] = fix_heading_name(e["name"])  # "ARCANE VIGOR" -> "Arcane Vigor"
             seen.add(k)
             kept.append(e)
         pack[kind] = kept
