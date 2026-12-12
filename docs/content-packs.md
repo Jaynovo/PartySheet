@@ -57,6 +57,8 @@ headings like "L EVEL 3: C I RCLE FORMS", but OCR typos stay as they are. If it 
 
 - `--dump-lines lines.txt` shows the text it read, page by page, with bold
   lead-ins in `[brackets]`.
+- `--debug` lists, for each subclass or class feature list it couldn't find,
+  the lines that mention it. Paste that output when reporting a problem.
 - `--pages 50-120` limits it to part of the book (e.g. skip the index).
 - You can edit the JSON by hand. Anything you fix there wins over the SRD.
 
