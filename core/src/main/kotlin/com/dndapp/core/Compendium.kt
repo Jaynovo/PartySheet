@@ -167,8 +167,38 @@ fun subclassMatches(typed: String, packName: String): Boolean {
  * (for features: same class, subclass, level and name), the pack later in the
  * list wins, so imported packs can correct the bundled one.
  */
+/**
+ * The Player's Handbook names some spells after wizards ("Melf's Acid Arrow")
+ * where the SRD uses a plain name ("Acid Arrow"). Both refer to one spell.
+ */
+val SPELL_ALIASES: Map<String, String> = mapOf(
+    "bigby's hand" to "arcane hand",
+    "drawmij's instant summons" to "instant summons",
+    "evard's black tentacles" to "black tentacles",
+    "leomund's secret chest" to "secret chest",
+    "leomund's tiny hut" to "tiny hut",
+    "melf's acid arrow" to "acid arrow",
+    "mordenkainen's faithful hound" to "faithful hound",
+    "mordenkainen's magnificent mansion" to "magnificent mansion",
+    "mordenkainen's private sanctum" to "private sanctum",
+    "mordenkainen's sword" to "arcane sword",
+    "nystul's magic aura" to "arcanist's magic aura",
+    "otiluke's freezing sphere" to "freezing sphere",
+    "otiluke's resilient sphere" to "resilient sphere",
+    "otto's irresistible dance" to "irresistible dance",
+    "rary's telepathic bond" to "telepathic bond",
+    "tasha's hideous laughter" to "hideous laughter",
+    "tenser's floating disk" to "floating disk",
+)
+
+/** Key that treats a spell's book name and SRD name as the same spell. */
+fun spellKey(name: String): String {
+    val k = name.trim().lowercase().replace('’', '\'')
+    return SPELL_ALIASES[k] ?: k
+}
+
 class Compendium(val packs: List<ContentPack>) {
-    val spells: List<SpellEntry> = merge(packs.flatMap { it.spells }) { it.name.key() }
+    val spells: List<SpellEntry> = merge(packs.flatMap { it.spells }) { spellKey(it.name) }
         .sortedWith(compareBy({ it.level }, { it.name.lowercase() }))
 
     /** The twelve built-in classes, then custom classes from packs (a pack can also replace a built-in one). */
@@ -219,7 +249,7 @@ class Compendium(val packs: List<ContentPack>) {
         return byName.ifEmpty { filtered.filter { it.description.lowercase().contains(q) } }
     }
 
-    fun spell(name: String): SpellEntry? = spells.firstOrNull { it.name.key() == name.key() }
+    fun spell(name: String): SpellEntry? = spells.firstOrNull { spellKey(it.name) == spellKey(name) }
 
     fun subclassesOf(cls: String): List<SubclassEntry> =
         subclasses.filter { it.className.key() == cls.key() }.sortedBy { it.name }

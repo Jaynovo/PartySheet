@@ -60,13 +60,14 @@ SCHOOLS = "Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necr
 SPELL_HEAD = re.compile(rf"^(?:Level ([1-9]) ({SCHOOLS})|({SCHOOLS}) Cantrip)\s*\((.+)\)$")
 SPELL_HEAD_START = re.compile(rf"^(?:Level [1-9] (?:{SCHOOLS})|(?:{SCHOOLS}) Cantrip)\s*\(")
 SPELL_FIELDS = ("Casting Time:", "Range:", "Components:", "Duration:")
+SPELL_FIELD_RE = re.compile(r"^\s*(C\s*a\s*s\s*t\s*i\s*n\s*g\s*T\s*i\s*m\s*e|R\s*a\s*n\s*g\s*e|"
+                            r"C\s*o\s*m\s*p\s*o\s*n\s*e\s*n\s*t\s*s|D\s*u\s*r\s*a\s*t\s*i\s*o\s*n)\s*[:;]\s*", re.I)
+SPELL_FIELD_NAMES = {"CASTINGTIME": "Casting Time:", "RANGE": "Range:", "COMPONENTS": "Components:", "DURATION": "Duration:"}
 FEAT_HEAD = re.compile(r"^(Origin|General|Fighting Style|Epic Boon) Feat(?:\s*\((?:Prerequisite:\s*)?(.+)\))?$")
-FEATURE_HEAD = re.compile(r"^Level (\d{1,2}):\s*(.+)$")
 CLASS_INTRO = re.compile(r"you gain the following class features when you reach the specified (\w+) levels", re.I)
 CLASS_FEATURES_TITLE = re.compile(rf"^({'|'.join(CLASSES)}) Class Features$", re.I)
 SUBCLASSES_TITLE = re.compile(rf"^({'|'.join(CLASSES)}) Subclasses$", re.I)
 SPECIES_INTRO = re.compile(r"^As an? ([A-Z][\w'’ -]+?), you have these special traits\.?$")
-CHAPTER = re.compile(r"^(chapter \d+\b|appendix [a-z]\b)", re.I)
 HIGHER = "Using a Higher-Level Spell Slot."
 
 
@@ -75,6 +76,57 @@ class Line:
     text: str
     lead: str  # bold text at the start of the line, if any
     page: int
+
+
+def squash(text):
+    """Letters and digits only, upper case: "L EVEL 3 : C I RCLE" -> "LEVEL3CIRCLE"."""
+    return re.sub(r"[^A-Za-z0-9]", "", text).upper()
+
+
+def is_junk(text):
+    """Page decorations and scanning noise such as "~ z 0 .." or "< ~"."""
+    visible = text.replace(" ", "")
+    if len(visible) > 12:
+        return False
+    return any(ch in "~<>^|=" for ch in visible) or not any(ch.isalnum() for ch in visible)
+
+
+SMALL_WORDS = {"of", "the", "and", "a", "an", "to", "in", "on", "for", "with", "or", "at", "by", "from"}
+
+
+def fix_heading_name(name):
+    """Tidies an all-caps, letter-spaced heading: "C I RCLE FORMS" -> "Circle Forms"."""
+    name = " ".join(name.split()).strip(" :.")
+    if sum(ch.isupper() for ch in name) < sum(ch.islower() for ch in name):
+        return name  # already in normal case
+    words, buf = [], ""
+    for tok in name.split(" "):
+        if len(tok) == 1 and tok.isalpha():
+            buf += tok  # a letter split off its word
+            continue
+        words.append(buf + tok)
+        buf = ""
+    if buf:
+        words.append(buf)
+    out = []
+    for i, w in enumerate(words):
+        low = w.lower()
+        out.append(low if i and low in SMALL_WORDS else low[:1].upper() + low[1:])
+    return re.sub(r"'S\b", "'s", " ".join(out))
+
+
+def feature_head(text):
+    """(level, name) for a "Level 3: Feature Name" heading, tolerating scan noise."""
+    m = re.match(r"^\s*L?\s*E\s*V\s*E\s*L\s*(\d)\s*(\d?)\s*[:;]\s*(.+)$", text, re.I)
+    if not m:
+        return None
+    level = int(m.group(1) + m.group(2))
+    name = fix_heading_name(m.group(3))
+    return (level, name) if 1 <= level <= 20 and name else None
+
+
+def is_chapter(text):
+    return bool(re.match(r"^(CHAPTER\d|APPENDIX[A-Z]?$)", squash(text)))
 
 
 # ---------------------------------------------------------------- PDF reading
@@ -103,28 +155,46 @@ def read_lines(pdf_path, page_spec):
     for pno in parse_pages(page_spec, doc.page_count):
         page = doc[pno]
         width, height = page.rect.width, page.rect.height
-        raw = []
+        spans = []
         for block in page.get_text("dict")["blocks"]:
             for ln in block.get("lines", []):
-                spans = [s for s in ln["spans"] if s["text"].strip()]
-                if not spans:
-                    continue
-                x0, y0 = ln["bbox"][0], ln["bbox"][1]
-                if y0 < height * 0.04 or y0 > height * 0.95:
-                    continue  # running headers, footers, page numbers
-                text = " ".join("".join(s["text"] for s in ln["spans"]).split())
-                lead = ""
-                for s in spans:
-                    bold = bool(s["flags"] & 16) or "bold" in s["font"].lower()
-                    if not bold:
-                        break
-                    lead += s["text"]
-                raw.append((0 if x0 < width / 2 else 1, y0, x0, text, " ".join(lead.split())))
-        raw.sort(key=lambda r: (r[0], round(r[1]), r[2]))
-        for _, _, _, text, lead in raw:
-            if re.fullmatch(r"\d{1,3}", text):
+                for sp in ln["spans"]:
+                    if not sp["text"].strip():
+                        continue
+                    base = sp["origin"][1]
+                    if base < height * 0.05 or base > height * 0.955:
+                        continue  # running headers, footers, page numbers
+                    bold = bool(sp["flags"] & 16) or "bold" in sp["font"].lower()
+                    col = 0 if sp["bbox"][0] < width / 2 else 1
+                    spans.append((col, base, sp["bbox"][0], sp["bbox"][2], sp["text"], max(sp["size"], 1.0), bold))
+        # Group spans that share a baseline. MuPDF can split one printed line into
+        # several (a larger first letter, small caps), which breaks headings apart.
+        spans.sort(key=lambda r: (r[0], r[1], r[2]))
+        groups = []
+        for sp in spans:
+            g = groups[-1] if groups else None
+            if g and g[0][0] == sp[0] and abs(g[0][1] - sp[1]) <= 0.35 * max(g[0][5], sp[5]):
+                g.append(sp)
+            else:
+                groups.append([sp])
+        for g in groups:
+            g.sort(key=lambda r: r[2])
+            text, lead, lead_open, prev_x1 = "", "", True, None
+            for col, base, x0, x1, t, size, bold in g:
+                if prev_x1 is not None and x0 - prev_x1 > 0.2 * size and not text.endswith(" ") and not t.startswith(" "):
+                    text += " "
+                    if lead_open and bold:
+                        lead += " "
+                text += t
+                if lead_open and bold:
+                    lead += t
+                elif not bold:
+                    lead_open = False
+                prev_x1 = x1
+            text = " ".join(text.split())
+            if not text or re.fullmatch(r"\d{1,3}", text) or is_junk(text):
                 continue
-            lines.append(Line(text, lead, pno + 1))
+            lines.append(Line(text, " ".join(lead.split()), pno + 1))
     return merge_split_lines(lines)
 
 
@@ -156,7 +226,7 @@ def paragraphs(lines):
 def section_end(lines, start, stop_at):
     """Index of the first line at or after start that ends a section."""
     for i in range(start, len(lines)):
-        if CHAPTER.match(lines[i].text) or stop_at(i):
+        if is_chapter(lines[i].text) or stop_at(i):
             return i
     return len(lines)
 
@@ -192,10 +262,11 @@ def parse_spells(lines):
         fields, k, current = {}, j + 1, None
         while k < end:
             t = lines[k].text
-            label = next((f for f in SPELL_FIELDS if t.startswith(f)), None)
+            fm = SPELL_FIELD_RE.match(t)
+            label = SPELL_FIELD_NAMES[squash(fm.group(1))] if fm else None
             if label:
                 current = label
-                fields[label] = t[len(label):].strip()
+                fields[label] = t[fm.end():].strip()
             elif current and current != "Duration:" and not lines[k].lead:
                 fields[current] += " " + t  # wrapped field, usually Components
             else:
@@ -231,7 +302,8 @@ def parse_spells(lines):
 # ---------------------------------------------------------------- class features
 
 def parse_features(lines):
-    sub_owner = {s.lower(): c for c, subs in SUBCLASSES.items() for s in subs}
+    sub_owner = {squash(s): (c, s) for c, subs in SUBCLASSES.items() for s in subs}
+    class_names = {squash(c): c for c in CLASSES}
     features, subclasses = [], []
     cls, sub = None, None
     open_feature = None  # (dict, start line)
@@ -246,6 +318,7 @@ def parse_features(lines):
 
     for k, ln in enumerate(lines):
         t = ln.text
+        sq = squash(t)
         window = " ".join(x.text for x in lines[k:k + 3])
         intro = CLASS_INTRO.search(window)
         title = CLASS_FEATURES_TITLE.match(t)
@@ -253,33 +326,36 @@ def parse_features(lines):
             close(k)
             cls, sub = (intro.group(1) if intro else title.group(1)).capitalize(), None
             continue
-        if t.strip().capitalize() in CLASSES:
-            # The next class's chapter starts; its intro text isn't part of any feature.
+        if (sq in class_names or re.match(r"^(ASAMULTICLASSCHARACTER|BECOMINGA|CORE[A-Z]+TRAITS|ABILITYSCORES)", sq)
+                or SPELL_HEAD_START.match(t) or "special traits" in t):
+            # The next class's chapter (or a sidebar) starts; it isn't part of any feature.
             close(k)
             sub = None
             continue
-        if CHAPTER.match(t) or SUBCLASSES_TITLE.match(t):
+        if is_chapter(t) or SUBCLASSES_TITLE.match(t) or re.fullmatch(r"[A-Z]+SUBCLASSES", sq):
             close(k)
-            if CHAPTER.match(t):
+            if is_chapter(t):
                 cls, sub = None, None
             continue
-        owner = sub_owner.get(t.lower())
-        if owner and (cls is None or owner == cls):
+        owner = sub_owner.get(sq)
+        if owner and (cls is None or owner[0] == cls):
             close(k)
-            cls, sub = owner, next(s for s in SUBCLASSES[owner] if s.lower() == t.lower())
-            summary = lines[k + 1].text if k + 1 < len(lines) and len(lines[k + 1].text) < 70 and not lines[k + 1].text.endswith(".") else ""
+            cls, sub = owner
+            nxt_text = lines[k + 1].text if k + 1 < len(lines) else ""
+            summary = nxt_text if len(nxt_text) < 70 and not nxt_text.endswith(".") and not feature_head(nxt_text) else ""
             desc_lines = []
             for nxt in lines[k + 2 if summary else k + 1:]:
-                if FEATURE_HEAD.match(nxt.text) or len(desc_lines) > 12:
+                if feature_head(nxt.text) or len(desc_lines) > 12:
                     break
                 desc_lines.append(nxt)
             if not any(s["name"] == sub for s in subclasses):
-                subclasses.append({"className": cls, "name": sub, "summary": summary, "description": paragraphs(desc_lines)})
+                subclasses.append({"className": cls, "name": sub, "summary": fix_heading_name(summary) if summary else "",
+                                   "description": paragraphs(desc_lines)})
             continue
-        m = FEATURE_HEAD.match(t)
-        if m and cls and 1 <= int(m.group(1)) <= 20:
+        head = feature_head(t)
+        if head and cls:
             close(k)
-            open_feature = ({"className": cls, "subclass": sub, "level": int(m.group(1)), "name": m.group(2).strip()}, k + 1)
+            open_feature = ({"className": cls, "subclass": sub, "level": head[0], "name": head[1]}, k + 1)
     close(len(lines))
     return features, subclasses
 
@@ -396,7 +472,7 @@ def srd_keys(path):
         return None
     low = str.lower
     return {
-        "spells": {low(s["name"]) for s in pack["spells"]},
+        "spells": {spell_key(s["name"]) for s in pack["spells"]},
         "classFeatures": {(low(f["className"]), low(f["subclass"] or ""), f["level"], low(f["name"])) for f in pack["classFeatures"]},
         "subclasses": {low(s["name"]) for s in pack["subclasses"]},
         "species": {low(s["name"]) for s in pack["species"]},
@@ -405,7 +481,29 @@ def srd_keys(path):
     }
 
 
+# Book names for spells the SRD lists under plain names. Keep in step with
+# SPELL_ALIASES in core/src/main/kotlin/com/dndapp/core/Compendium.kt.
+SPELL_ALIASES = {
+    "bigby's hand": "arcane hand", "drawmij's instant summons": "instant summons",
+    "evard's black tentacles": "black tentacles", "leomund's secret chest": "secret chest",
+    "leomund's tiny hut": "tiny hut", "melf's acid arrow": "acid arrow",
+    "mordenkainen's faithful hound": "faithful hound", "mordenkainen's magnificent mansion": "magnificent mansion",
+    "mordenkainen's private sanctum": "private sanctum", "mordenkainen's sword": "arcane sword",
+    "nystul's magic aura": "arcanist's magic aura", "otiluke's freezing sphere": "freezing sphere",
+    "otiluke's resilient sphere": "resilient sphere", "otto's irresistible dance": "irresistible dance",
+    "rary's telepathic bond": "telepathic bond", "tasha's hideous laughter": "hideous laughter",
+    "tenser's floating disk": "floating disk",
+}
+
+
+def spell_key(name):
+    k = name.strip().lower().replace("’", "'")
+    return SPELL_ALIASES.get(k, k)
+
+
 def key_of(kind, e):
+    if kind == "spells":
+        return spell_key(e["name"])
     if kind == "classFeatures":
         return (e["className"].lower(), (e["subclass"] or "").lower(), e["level"], e["name"].lower())
     return e["name"].lower()

@@ -75,6 +75,21 @@ class CompendiumTest {
         assertEquals("Level 4+, Strength or Dexterity 13+", c.featNamed("Grappler")?.prerequisite)
     }
 
+    @Test fun bookSpellNamesReplaceSrdNames() {
+        val book = ContentPack(
+            id = "book", name = "Book",
+            spells = listOf(
+                SpellEntry(name = "Melf's Acid Arrow", level = 2, classes = listOf("Wizard"), description = "Book text"),
+                SpellEntry(name = "Bigby’s Hand", level = 5, classes = listOf("Wizard"), description = "Book text"),
+            ),
+        )
+        val merged = Compendium(listOf(srd, book))
+        assertEquals(c.spells.size, merged.spells.size)
+        assertEquals("Melf's Acid Arrow", merged.spell("Acid Arrow")?.name)
+        assertEquals("Book text", merged.spell("arcane hand")?.description)
+        assertEquals(listOf("Melf's Acid Arrow"), merged.searchSpells("acid arrow").map { it.name })
+    }
+
     @Test fun laterPacksOverrideAndExtend() {
         val mine = ContentPack(
             id = "my-book", name = "My book",
