@@ -1,5 +1,6 @@
 package com.dndapp.ui
 
+import com.dndapp.core.Compendium
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +61,7 @@ import com.dndapp.core.normalized
 @Composable
 fun EditCharacterScreen(
     initial: Character?,
+    compendium: Compendium,
     onSave: (Character) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -152,16 +154,17 @@ fun EditCharacterScreen(
                 value = subclass, onValueChange = { subclass = it },
                 label = { Text("Subclass (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = species, onValueChange = { species = it },
-                    label = { Text("Species") }, singleLine = true, modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = background, onValueChange = { background = it },
-                    label = { Text("Background") }, singleLine = true, modifier = Modifier.weight(1f),
-                )
-            }
+            Suggestions(compendium.subclassesOf(cls).map { it.name }, subclass) { subclass = it }
+            OutlinedTextField(
+                value = species, onValueChange = { species = it },
+                label = { Text("Species") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Suggestions(compendium.species.map { it.name }, species) { species = it }
+            OutlinedTextField(
+                value = background, onValueChange = { background = it },
+                label = { Text("Background") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Suggestions(compendium.backgrounds.map { it.name }, background) { background = it }
 
             SectionTitle("Ability scores")
             Text(
@@ -241,6 +244,23 @@ fun EditCharacterScreen(
                 }
             }
             Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+/** Tappable names from the loaded rules content. Typing something else still works. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Suggestions(options: List<String>, current: String, onPick: (String) -> Unit) {
+    if (options.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            val selected = option.equals(current.trim(), ignoreCase = true)
+            FilterChip(
+                selected = selected,
+                onClick = { onPick(if (selected) "" else option) },
+                label = { Text(option) },
+            )
         }
     }
 }

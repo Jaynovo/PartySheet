@@ -21,7 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dndapp.core.Character
 import com.dndapp.core.Spell
+import com.dndapp.core.Compendium
 import com.dndapp.core.castSpell
 import com.dndapp.core.expendPactSlot
 import com.dndapp.core.expendSlot
@@ -64,9 +65,11 @@ import com.dndapp.core.slotsRemaining
 @Composable
 fun SpellsTab(
     c: Character,
+    compendium: Compendium,
     onUpdate: ((Character) -> Character) -> Unit,
     showMessage: (String) -> Unit,
 ) {
+    var browsing by remember { mutableStateOf(false) }
     var preparedOnly by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Spell?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -130,7 +133,7 @@ fun SpellsTab(
             if (c.spells.isEmpty()) {
                 item {
                     Text(
-                        "No spells yet. Tap \"Add spell\" to add the spells you know or have prepared.",
+                        "No spells yet. Tap \"Browse spells\" to pick from the spell list, or \"Custom\" to type one in.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -160,11 +163,33 @@ fun SpellsTab(
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = { adding = true },
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text("Add spell") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalButton(onClick = { adding = true }) { Text("Custom") }
+            ExtendedFloatingActionButton(
+                onClick = { browsing = true },
+                icon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                text = { Text("Browse spells") },
+            )
+        }
+    }
+
+    if (browsing) {
+        SpellBrowser(
+            compendium = compendium,
+            characterClass = c.characterClass,
+            known = c.spells.map { it.name.lowercase() }.toSet(),
+            onAdd = { entry ->
+                onUpdate { ch ->
+                    if (ch.spells.any { it.name.equals(entry.name, ignoreCase = true) }) ch
+                    else ch.copy(spells = ch.spells + entry.toSpell())
+                }
+                showMessage("Added ${entry.name}.")
+            },
+            onDismiss = { browsing = false },
         )
     }
 
@@ -319,7 +344,13 @@ private fun SpellRow(
                         spell.duration.takeIf { it.isNotBlank() }?.let { "Duration: $it" },
                     )
                     details.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    if (spell.description.isNotBlank()) Text(spell.description, style = MaterialTheme.typography.bodyMedium)
+                    if (spell.description.isNotBlank()) Text(spell.description.replace("**", ""), style = MaterialTheme.typography.bodyMedium)
+                    if (spell.higherLevels.isNotBlank()) {
+                        Text(
+                            (if (spell.level == 0) "Cantrip Upgrade. " else "Using a Higher-Level Spell Slot. ") + spell.higherLevels,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     TextButton(onClick = onEdit) { Text("Edit or delete") }
                 }
             }

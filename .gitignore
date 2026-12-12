@@ -5,3 +5,6 @@ local.properties
 *.iml
 .kotlin/
 captures/
+
+# Content packs made from your own books stay on your machine
+*.pack.json

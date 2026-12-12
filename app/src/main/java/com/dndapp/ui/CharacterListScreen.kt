@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,11 +48,21 @@ fun CharacterListScreen(
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onDelete: (String) -> Unit,
+    onOpenContent: () -> Unit,
 ) {
     var toDelete by remember { mutableStateOf<Character?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Characters") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Characters") },
+                actions = {
+                    IconButton(onClick = onOpenContent) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Rules content")
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onNew,

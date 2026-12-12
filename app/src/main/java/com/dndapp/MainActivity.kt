@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dndapp.data.CharacterViewModel
 import com.dndapp.ui.CharacterListScreen
 import com.dndapp.ui.CharacterSheetScreen
+import com.dndapp.ui.ContentScreen
 import com.dndapp.ui.EditCharacterScreen
 import com.dndapp.ui.PartySheetTheme
 
@@ -40,13 +41,14 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Routes: "list", "new", "sheet/<id>", "edit/<id>".
+ * Routes: "list", "new", "content", "sheet/<id>", "edit/<id>".
  * Kept as a string so it survives rotation.
  */
 @Composable
 private fun App(vm: CharacterViewModel = viewModel()) {
     val characters by vm.characters.collectAsStateWithLifecycle()
     val loaded by vm.loaded.collectAsStateWithLifecycle()
+    val compendium by vm.compendium.collectAsStateWithLifecycle()
     var route by rememberSaveable { mutableStateOf("list") }
 
     if (!loaded) {
@@ -66,10 +68,19 @@ private fun App(vm: CharacterViewModel = viewModel()) {
             onOpen = { route = "sheet/$it" },
             onNew = { route = "new" },
             onDelete = vm::delete,
+            onOpenContent = { route = "content" },
+        )
+
+        route == "content" -> ContentScreen(
+            compendium = compendium,
+            onImport = vm::importPack,
+            onRemove = vm::removePack,
+            onBack = { route = "list" },
         )
 
         route == "new" -> EditCharacterScreen(
             initial = null,
+            compendium = compendium,
             onSave = { vm.upsert(it); route = "sheet/${it.id}" },
             onCancel = { route = "list" },
         )
@@ -81,6 +92,7 @@ private fun App(vm: CharacterViewModel = viewModel()) {
             } else {
                 EditCharacterScreen(
                     initial = c,
+                    compendium = compendium,
                     onSave = { vm.upsert(it); route = "sheet/${it.id}" },
                     onCancel = { route = "sheet/${c.id}" },
                 )
@@ -94,6 +106,7 @@ private fun App(vm: CharacterViewModel = viewModel()) {
             } else {
                 CharacterSheetScreen(
                     character = c,
+                    compendium = compendium,
                     onUpdate = { transform -> vm.update(c.id, transform) },
                     onEdit = { route = "edit/${c.id}" },
                     onBack = { route = "list" },

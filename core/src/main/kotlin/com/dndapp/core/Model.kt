@@ -110,6 +110,8 @@ data class Spell(
     val ritual: Boolean = false,
     val prepared: Boolean = false,
     val description: String = "",
+    /** "Using a Higher-Level Spell Slot" / "Cantrip Upgrade" text. */
+    val higherLevels: String = "",
 )
 
 @Serializable
@@ -146,6 +148,8 @@ data class Character(
     val spells: List<Spell> = emptyList(),
     /** Name of the spell the character is concentrating on, if any. */
     val concentratingOn: String? = null,
+    /** Feat names, looked up in the loaded content packs. */
+    val feats: List<String> = emptyList(),
     val notes: String = "",
 )
 

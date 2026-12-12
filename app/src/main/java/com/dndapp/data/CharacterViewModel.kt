@@ -3,7 +3,9 @@ package com.dndapp.data
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
 import com.dndapp.core.Character
+import com.dndapp.core.Compendium
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 
 class CharacterViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = CharacterRepository(app)
+    private val content = ContentRepository(app)
     private val saveLock = Mutex()
 
     private val _characters = MutableStateFlow<List<Character>>(emptyList())
@@ -22,10 +25,36 @@ class CharacterViewModel(app: Application) : AndroidViewModel(app) {
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
+    /** Spells, features, species, backgrounds and feats from every loaded pack. */
+    private val _compendium = MutableStateFlow(Compendium(emptyList()))
+    val compendium: StateFlow<Compendium> = _compendium.asStateFlow()
+
     init {
         viewModelScope.launch {
+            _compendium.value = Compendium(content.loadAll())
             _characters.value = repository.load()
             _loaded.value = true
+        }
+    }
+
+    /** Imports a content pack file. [onResult] gets a message to show the player. */
+    fun importPack(uri: Uri, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val message = try {
+                val pack = content.importPack(uri)
+                _compendium.value = Compendium(content.loadAll())
+                "Imported ${pack.name}: ${pack.summary()}."
+            } catch (e: Exception) {
+                e.message ?: "Import failed."
+            }
+            onResult(message)
+        }
+    }
+
+    fun removePack(id: String) {
+        viewModelScope.launch {
+            content.remove(id)
+            _compendium.value = Compendium(content.loadAll())
         }
     }
 
