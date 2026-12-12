@@ -13,6 +13,8 @@ the format below.
   id `my-custom-content` and can be sent to others with the share button. Imported packs are stored in the app's private files
   and never leave the phone.
 - When two packs have an entry with the same name, the one imported last wins.
+  Spells the book names after a wizard count as the SRD spell they match
+  ("Melf's Acid Arrow" replaces "Acid Arrow"), so they don't show up twice.
   Class features match on class + subclass + level + name.
 
 ## Sending items to your players (DM)
@@ -50,7 +52,8 @@ your players' phones) and import it. It contains text from your book, so keep
 it out of the repository: `*.pack.json` is git-ignored.
 
 PDF layouts vary, so the importer works from text patterns and can miss or
-mangle an entry. If it does:
+mangle an entry. It copes with scanned (OCR) PDFs, including letter-spaced
+headings like "L EVEL 3: C I RCLE FORMS", but OCR typos stay as they are. If it does:
 
 - `--dump-lines lines.txt` shows the text it read, page by page, with bold
   lead-ins in `[brackets]`.
