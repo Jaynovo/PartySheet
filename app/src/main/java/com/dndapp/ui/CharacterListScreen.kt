@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +49,7 @@ fun CharacterListScreen(
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onDelete: (String) -> Unit,
+    onShare: (Character) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     var toDelete by remember { mutableStateOf<Character?>(null) }
@@ -74,7 +76,8 @@ fun CharacterListScreen(
         if (characters.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "No characters yet.\nTap \"New character\" to make your first one.",
+                    "No characters yet.\nTap \"New character\" to make your first one.\n\n" +
+                        "Moving from another phone? Open Settings > Backup > Restore.",
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge,
                 )
@@ -86,7 +89,7 @@ fun CharacterListScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(characters, key = { it.id }) { c ->
-                    CharacterCard(c, onClick = { onOpen(c.id) }, onDelete = { toDelete = c })
+                    CharacterCard(c, onClick = { onOpen(c.id) }, onShare = { onShare(c) }, onDelete = { toDelete = c })
                 }
             }
         }
@@ -106,7 +109,7 @@ fun CharacterListScreen(
 }
 
 @Composable
-private fun CharacterCard(c: Character, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun CharacterCard(c: Character, onClick: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -125,6 +128,9 @@ private fun CharacterCard(c: Character, onClick: () -> Unit, onDelete: () -> Uni
                 Spacer(Modifier.height(4.dp))
                 val temp = if (c.tempHp > 0) "  (+${c.tempHp} temp)" else ""
                 Text("HP ${c.currentHp} / ${c.maxHp}$temp", style = MaterialTheme.typography.labelLarge)
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Filled.Share, contentDescription = "Export ${c.name}")
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.Delete, contentDescription = "Delete ${c.name}")
