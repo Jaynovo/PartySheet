@@ -19,6 +19,7 @@ Useful options:
     --pages 100-380      only read these pages (1-based, inclusive; commas allowed)
     --keep-srd           also keep entries the bundled SRD already has
     --dump-lines out.txt write the text lines the parser saw, to debug a bad import
+    --debug              show where missing subclasses and class feature lists appear
 
 PDF layouts differ between printings, so the parser works from patterns in the
 text (for example "Level 3 Evocation (Sorcerer, Wizard)" under each spell name,
@@ -64,8 +65,6 @@ SPELL_FIELD_RE = re.compile(r"^\s*(C\s*a\s*s\s*t\s*i\s*n\s*g\s*T\s*i\s*m\s*e|R\s
                             r"C\s*o\s*m\s*p\s*o\s*n\s*e\s*n\s*t\s*s|D\s*u\s*r\s*a\s*t\s*i\s*o\s*n)\s*[:;]\s*", re.I)
 SPELL_FIELD_NAMES = {"CASTINGTIME": "Casting Time:", "RANGE": "Range:", "COMPONENTS": "Components:", "DURATION": "Duration:"}
 FEAT_HEAD = re.compile(r"^(Origin|General|Fighting Style|Epic Boon) Feat(?:\s*\((?:Prerequisite:\s*)?(.+)\))?$")
-CLASS_INTRO = re.compile(r"you gain the following class features when you reach the specified (\w+) levels", re.I)
-CLASS_FEATURES_TITLE = re.compile(rf"^({'|'.join(CLASSES)}) Class Features$", re.I)
 SUBCLASSES_TITLE = re.compile(rf"^({'|'.join(CLASSES)}) Subclasses$", re.I)
 SPECIES_INTRO = re.compile(r"^As an? ([A-Z][\w'’ -]+?), you have these special traits\.?$")
 HIGHER = "Using a Higher-Level Spell Slot."
@@ -173,7 +172,9 @@ def read_lines(pdf_path, page_spec):
         groups = []
         for sp in spans:
             g = groups[-1] if groups else None
-            if g and g[0][0] == sp[0] and abs(g[0][1] - sp[1]) <= 0.35 * max(g[0][5], sp[5]):
+            near = g and g[0][0] == sp[0] and abs(g[0][1] - sp[1]) <= 0.35 * max(g[0][5], sp[5])
+            # Same baseline but far to the right: a separate piece of text (label, caption).
+            if near and sp[2] - max(x[3] for x in g) <= 3 * max(sp[5], max(x[5] for x in g)):
                 g.append(sp)
             else:
                 groups.append([sp])
@@ -301,9 +302,63 @@ def parse_spells(lines):
 
 # ---------------------------------------------------------------- class features
 
+SUB_OWNER = {squash(s): (c, s) for c, subs in SUBCLASSES.items() for s in subs}
+CLASS_SQUASHED = {squash(c): c for c in CLASSES}
+
+
+def closest_class(word):
+    """A class name, allowing for a scanning typo ("CIERIC" -> "Cleric")."""
+    import difflib
+    hit = difflib.get_close_matches(squash(word), list(CLASS_SQUASHED), n=1, cutoff=0.75)
+    return CLASS_SQUASHED[hit[0]] if hit else None
+
+
+def class_start(lines, k):
+    """The class whose feature list starts at line k ("As a Cleric, you gain the following class
+    features when you reach the specified Cleric levels" or a "Cleric Class Features" title)."""
+    sq = squash(lines[k].text)
+    m = re.fullmatch(r"([A-Z]{4,10})CLASSFEATURES", sq)
+    if m:
+        return closest_class(m.group(1))
+    window = squash(" ".join(x.text for x in lines[k:k + 3]))
+    m = re.search(r"FOLLOWINGCLASSFEATURES.{0,30}?SPECIFIED([A-Z]{4,10}?)LEVELS", window)
+    if not m or m.start() >= len(sq):
+        return None  # only on the line where the sentence begins
+    return closest_class(m.group(1))
+
+
+def subclass_heading(ln, cls):
+    """((class, subclass), rest) when line ln is a subclass's heading.
+
+    The heading can share its line with other text (a tagline, a label such as
+    "Barbarian Subclass:"), so a known name at the start or end of the line
+    counts when it is printed in capitals or bold."""
+    sq = squash(ln.text)
+    owner = SUB_OWNER.get(sq)
+    if owner:
+        return owner, ""  # a line that is exactly a subclass name, whatever the current class
+    for key, owner in SUB_OWNER.items():
+        if cls is not None and owner[0] != cls and len(key) < 12:
+            continue  # short names ("Hunter", "Thief") only within their own class
+        if sq.startswith(key) or sq.endswith(key):
+            # Find the name in the original text, allowing stray spaces between letters.
+            pattern = r"\s*".join(re.escape(ch) for ch in key)
+            m = re.search(pattern, ln.text, re.I)
+            if not m:
+                continue
+            part = m.group(0)
+            emphasised = part.upper() == part or squash(ln.lead).startswith(key) or squash(ln.lead).endswith(key)
+            extra = len(sq) - len(key)
+            if emphasised and extra <= 70:
+                rest = (ln.text[m.end():] if sq.startswith(key) else "").strip(" :-–—")
+                if squash(rest) in CLASS_SQUASHED or squash(rest).endswith("SUBCLASS"):
+                    rest = ""  # a label next to the heading, not the tagline
+                return owner, rest
+    return None
+
+
 def parse_features(lines):
-    sub_owner = {squash(s): (c, s) for c, subs in SUBCLASSES.items() for s in subs}
-    class_names = {squash(c): c for c in CLASSES}
+    class_names = CLASS_SQUASHED
     features, subclasses = [], []
     cls, sub = None, None
     open_feature = None  # (dict, start line)
@@ -319,16 +374,19 @@ def parse_features(lines):
     for k, ln in enumerate(lines):
         t = ln.text
         sq = squash(t)
-        window = " ".join(x.text for x in lines[k:k + 3])
-        intro = CLASS_INTRO.search(window)
-        title = CLASS_FEATURES_TITLE.match(t)
-        if (intro and intro.group(1).capitalize() in CLASSES) or title:
+        started = class_start(lines, k)
+        if started:
             close(k)
-            cls, sub = (intro.group(1) if intro else title.group(1)).capitalize(), None
+            cls, sub = started, None
             continue
-        if (sq in class_names or re.match(r"^(ASAMULTICLASSCHARACTER|BECOMINGA|CORE[A-Z]+TRAITS|ABILITYSCORES)", sq)
+        if sq in class_names:
+            # A class chapter's title: what follows is its introduction, not a feature.
+            close(k)
+            cls, sub = class_names[sq], None
+            continue
+        if (re.match(r"^(ASAMULTICLASSCHARACTER|BECOMINGA|CORE[A-Z]+TRAITS|ABILITYSCORES)", sq)
                 or SPELL_HEAD_START.match(t) or "special traits" in t):
-            # The next class's chapter (or a sidebar) starts; it isn't part of any feature.
+            # A sidebar or another section starts; it isn't part of any feature.
             close(k)
             sub = None
             continue
@@ -337,14 +395,14 @@ def parse_features(lines):
             if is_chapter(t):
                 cls, sub = None, None
             continue
-        owner = sub_owner.get(sq)
-        if owner and (cls is None or owner[0] == cls):
+        found = subclass_heading(ln, cls)
+        if found:
             close(k)
-            cls, sub = owner
+            (cls, sub), rest = found
             nxt_text = lines[k + 1].text if k + 1 < len(lines) else ""
-            summary = nxt_text if len(nxt_text) < 70 and not nxt_text.endswith(".") and not feature_head(nxt_text) else ""
+            summary = rest or (nxt_text if len(nxt_text) < 70 and not nxt_text.endswith(".") and not feature_head(nxt_text) else "")
             desc_lines = []
-            for nxt in lines[k + 2 if summary else k + 1:]:
+            for nxt in lines[k + 2 if summary and not rest else k + 1:]:
                 if feature_head(nxt.text) or len(desc_lines) > 12:
                     break
                 desc_lines.append(nxt)
@@ -509,6 +567,31 @@ def key_of(kind, e):
     return e["name"].lower()
 
 
+def print_debug(lines, found, skip_subclasses=()):
+    """Shows where the missing subclasses and class feature lists appear in the text."""
+    have_subs = {s["name"] for s in found["subclasses"]} | {f["subclass"] for f in found["classFeatures"] if f["subclass"]}
+    have_base = {f["className"] for f in found["classFeatures"] if not f["subclass"]}
+    squashed = [squash(ln.text) for ln in lines]
+
+    def show(label, test):
+        hits = [i for i, sq in enumerate(squashed) if test(sq)][:4]
+        print(f"  {label}: " + ("not in the text at all" if not hits else ""))
+        for i in hits:
+            lead = f" [bold: {lines[i].lead[:40]}]" if lines[i].lead else ""
+            print(f"      p{lines[i].page}: {lines[i].text[:100]}{lead}")
+
+    print("\nDebug (paste this into the chat if something is missing):")
+    for cls, subs in SUBCLASSES.items():
+        for sub in subs:
+            if sub not in have_subs and sub.lower() not in skip_subclasses:
+                key = squash(sub)
+                show(f"subclass {sub}", lambda sq, key=key: key in sq)
+    for cls in CLASSES:
+        if cls not in have_base:
+            key = squash(cls)
+            show(f"{cls} feature list start", lambda sq, key=key: "CLASSFEATURES" in sq and (key in sq or "SPECIFIED" in sq))
+
+
 def main():
     here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -520,6 +603,8 @@ def main():
     ap.add_argument("--id", default="phb-2024-own-copy")
     ap.add_argument("--name", default="Player's Handbook 2024 (my copy)")
     ap.add_argument("--dump-lines", help="write the parsed text lines here, for debugging")
+    ap.add_argument("--debug", action="store_true",
+                    help="for each subclass or class it couldn't find, show the lines that mention it")
     args = ap.parse_args()
 
     lines = read_lines(args.pdf, args.pages)
@@ -564,6 +649,8 @@ def main():
     for c in CLASSES:
         subs = sorted(s for s in by_class.get(c, set()) if s != "-")
         print(f"  {c:9} {'base features' if '-' in by_class.get(c, set()) else 'NO base features'}; subclasses: {', '.join(subs) or 'none'}")
+    if args.debug:
+        print_debug(lines, found, (srd or {}).get("subclasses", set()))
     empty = [s["name"] for s in found["spells"] if not s["description"]]
     if empty:
         print(f"Warning: {len(empty)} spells have no description, e.g. {', '.join(empty[:5])}")
