@@ -21,7 +21,7 @@ val Character.proficiencyBonus: Int get() = proficiencyBonus(level)
 fun Character.modifier(ability: Ability): Int = abilities.modifier(ability)
 
 fun Character.savingThrowBonus(ability: Ability): Int =
-    modifier(ability) + if (ability in characterClass.savingThrows) proficiencyBonus else 0
+    modifier(ability) + (if (ability in characterClass.savingThrows) proficiencyBonus else 0) + itemSaveBonus
 
 fun Character.skillBonus(skill: Skill): Int {
     val prof = when (skill) {
@@ -39,8 +39,9 @@ val Character.passivePerception: Int get() = 10 + skillBonus(Skill.PERCEPTION)
 /** 2024 exhaustion: -2 per level to every D20 Test. */
 val Character.d20Penalty: Int get() = -2 * exhaustion
 
-/** 2024 exhaustion: speed reduced by 5 ft per level. */
-val Character.effectiveSpeed: Int get() = (speed - 5 * exhaustion).coerceAtLeast(0)
+/** 2024 exhaustion: speed reduced by 5 ft per level. Heavy armor without the Strength for it: −10 ft. */
+val Character.effectiveSpeed: Int
+    get() = (speed - 5 * exhaustion - if (armorSlowsYou) 10 else 0).coerceAtLeast(0)
 
 val Character.spellSaveDc: Int?
     get() = characterClass.spellcastingAbility?.let { 8 + proficiencyBonus + modifier(it) }

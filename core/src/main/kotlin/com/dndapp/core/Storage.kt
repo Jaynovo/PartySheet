@@ -17,6 +17,7 @@ data class SaveFile(
 object CharacterCodec {
     private val json = Json {
         ignoreUnknownKeys = true
+        coerceInputValues = true
         encodeDefaults = true
         prettyPrint = true
     }

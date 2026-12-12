@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dndapp.core.Character
 import com.dndapp.core.Spell
+import com.dndapp.core.DiceExpression
 import com.dndapp.core.Compendium
 import com.dndapp.core.castSpell
 import com.dndapp.core.expendPactSlot
@@ -74,6 +75,7 @@ fun SpellsTab(
     var editing by remember { mutableStateOf<Spell?>(null) }
     var adding by remember { mutableStateOf(false) }
     var casting by remember { mutableStateOf<Spell?>(null) }
+    var rolling by remember { mutableStateOf<Spell?>(null) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun doCast(spell: Spell, slotLevel: Int, ritual: Boolean = false) {
@@ -157,6 +159,7 @@ fun SpellsTab(
                             onUpdate { ch -> ch.copy(spells = ch.spells.map { if (it.id == spell.id) it.copy(prepared = checked) else it }) }
                         },
                         onCast = { onCastClicked(spell) },
+                        onRoll = { rolling = spell },
                         onEdit = { editing = spell },
                     )
                 }
@@ -213,6 +216,8 @@ fun SpellsTab(
             onDismiss = { adding = false; editing = null },
         )
     }
+
+    rolling?.let { spell -> SpellRollDialog(c, spell, onDismiss = { rolling = null }) }
 
     casting?.let { spell ->
         AlertDialog(
@@ -316,6 +321,7 @@ private fun SpellRow(
     onToggleExpand: () -> Unit,
     onTogglePrepared: (Boolean) -> Unit,
     onCast: () -> Unit,
+    onRoll: () -> Unit,
     onEdit: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onToggleExpand)) {
@@ -351,7 +357,10 @@ private fun SpellRow(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    TextButton(onClick = onEdit) { Text("Edit or delete") }
+                    Row {
+                        TextButton(onClick = onRoll) { Text("Roll dice") }
+                        TextButton(onClick = onEdit) { Text("Edit or delete") }
+                    }
                 }
             }
         }
@@ -377,6 +386,7 @@ private fun SpellDialog(
     var ritual by remember { mutableStateOf(initial?.ritual ?: false) }
     var prepared by remember { mutableStateOf(initial?.prepared ?: true) }
     var description by remember { mutableStateOf(initial?.description ?: "") }
+    var dice by remember { mutableStateOf(initial?.dice ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -410,6 +420,12 @@ private fun SpellDialog(
                     }
                 }
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") }, minLines = 3)
+                OutlinedTextField(
+                    value = dice, onValueChange = { dice = it }, singleLine = true,
+                    label = { Text("Dice to roll (optional, e.g. 8d6)") },
+                    supportingText = { Text("Leave empty to read the dice from the description.") },
+                    isError = dice.isNotBlank() && DiceExpression.parse(dice) == null,
+                )
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) { Text("Delete spell", color = MaterialTheme.colorScheme.error) }
                 }
@@ -425,7 +441,7 @@ private fun SpellDialog(
                             name = name.trim(), level = level, school = school.trim(), castingTime = castingTime.trim(),
                             range = range.trim(), components = components.trim(), duration = duration.trim(),
                             concentration = concentration, ritual = ritual, prepared = prepared || level == 0,
-                            description = description.trim(),
+                            description = description.trim(), dice = dice.trim(),
                         ),
                     )
                 },

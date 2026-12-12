@@ -15,11 +15,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,9 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.dndapp.core.Character
 import com.dndapp.core.Compendium
+import com.dndapp.core.ContentPack
+import android.net.Uri
 import kotlinx.coroutines.launch
 
-private val TABS = listOf("HP", "Stats", "Spells", "Features")
+private val TABS = listOf("HP", "Stats", "Items", "Spells", "Features")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,10 +41,12 @@ fun CharacterSheetScreen(
     character: Character,
     compendium: Compendium,
     onUpdate: ((Character) -> Character) -> Unit,
+    onImport: (Uri, (String, ContentPack?) -> Unit) -> Unit,
     onEdit: () -> Unit,
     onBack: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var diceTray by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { msg ->
@@ -68,6 +74,7 @@ fun CharacterSheetScreen(
                     }
                 },
                 actions = {
+                    TextButton(onClick = { diceTray = true }) { Text("d20") }
                     IconButton(onClick = onEdit) {
                         Icon(Icons.Filled.Edit, contentDescription = "Edit character")
                     }
@@ -85,9 +92,12 @@ fun CharacterSheetScreen(
             when (tab) {
                 0 -> HpTab(character, onUpdate, showMessage)
                 1 -> StatsTab(character, onUpdate)
-                2 -> SpellsTab(character, compendium, onUpdate, showMessage)
+                2 -> ItemsTab(character, compendium, onUpdate, onImport, showMessage)
+                3 -> SpellsTab(character, compendium, onUpdate, showMessage)
                 else -> FeaturesTab(character, compendium, onUpdate)
             }
         }
     }
+
+    if (diceTray) DiceTrayDialog(onDismiss = { diceTray = false })
 }

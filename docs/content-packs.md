@@ -1,7 +1,7 @@
 # Content packs
 
-Party Sheet gets its spells, class features, subclasses, species, backgrounds
-and feats from **content packs**: JSON files in the format below.
+Party Sheet gets its spells, class features, subclasses, species, backgrounds,
+feats and items from **content packs**: JSON files in the format below.
 
 - The app ships with one pack, `core/src/main/resources/packs/srd-5.2.json`:
   the free System Reference Document 5.2 (see Attribution below).
@@ -10,6 +10,21 @@ and feats from **content packs**: JSON files in the format below.
   and never leave the phone.
 - When two packs have an entry with the same name, the one imported last wins.
   Class features match on class + subclass + level + name.
+
+## Sending items to your players (DM)
+
+Magic items, loot or a homebrew weapon go in a pack with just an `items` list
+(see [the example](examples/loot.json)). Two ways to make one:
+
+- **In the app:** add the item to any character (a "DM" character works fine),
+  tap it, then **Send as file**. Android's share sheet sends a `.json` file
+  through any chat or email app.
+- **By hand:** copy `docs/examples/loot.json`, change it, send the file.
+
+Players open the file from the chat or their Files app and pick Party Sheet
+(or use **Import** on a character's Items tab). The app then offers to give
+the items to one of their characters. The items also stay in **Add item**,
+listed first, so a player can add them later.
 
 ## Making a pack from your own Player's Handbook
 
@@ -82,6 +97,23 @@ mangle an entry. If it does:
   ],
   "feats": [
     { "name": "Lucky", "category": "Origin", "prerequisite": "", "repeatable": false, "description": "..." }
+  ],
+  "items": [
+    {
+      "name": "Frostbite", "kind": "weapon", "weaponCategory": "martial", "ranged": false,
+      "damage": "1d8", "damageType": "Slashing", "versatileDamage": "1d10",
+      "properties": ["Versatile"], "mastery": "Sap", "magicBonus": 1, "extraDamage": "1d6 Cold",
+      "rarity": "Rare", "requiresAttunement": true, "description": "..."
+    },
+    {
+      "name": "Mithral Shirt", "kind": "armor", "armorCategory": "medium", "baseAc": 13,
+      "stealthDisadvantage": false, "rarity": "Uncommon", "description": "..."
+    },
+    { "name": "Shield of the Dawn", "kind": "shield", "baseAc": 2, "magicBonus": 1 },
+    {
+      "name": "Ring of Protection", "kind": "gear", "acBonus": 1, "saveBonus": 1,
+      "rarity": "Rare", "requiresAttunement": true, "description": "..."
+    }
   ]
 }
 ```
@@ -98,11 +130,31 @@ Rules:
   time doesn't include "or Ritual" (use `ritual: true`).
 - Descriptions are plain text; `**bold**` markers are shown as plain text.
 
+Items:
+
+- `kind` is `weapon`, `armor`, `shield` or `gear` (anything else: rings,
+  wondrous items, potions). Unknown kinds become `gear`.
+- Weapons: `weaponCategory` is `simple` or `martial`; `ranged: true` for bows,
+  crossbows, slings and the like. `damage` and `versatileDamage` are dice like
+  `1d8`. `properties` uses the 2024 names: Finesse, Light, Heavy, Thrown,
+  Two-Handed, Versatile, Reach, Ammunition, Loading. `extraDamage` (e.g.
+  `"2d6 Fire"`) is rolled with every hit.
+- `magicBonus` is the +1/+2/+3: to attack and damage rolls for weapons, to AC
+  for armor and shields.
+- Armor: `armorCategory` is `light`, `medium` or `heavy`, `baseAc` its AC
+  (Dex is added for light, up to +2 for medium). Shields: `baseAc` is the
+  shield's bonus, normally 2.
+- `acBonus` and `saveBonus` work on any item, while it's equipped (and attuned,
+  if `requiresAttunement`).
+- A weapon or armor with no `damage` / `baseAc` (like the SRD's "Weapon +1")
+  asks the player which weapon or armor it is when they add it.
+
 ## Rebuilding the SRD pack
 
 `tools/build_srd_pack.py` converts the 2024 data from
 [5e-bits/5e-database](https://github.com/5e-bits/5e-database) (`src/2024/en/`)
-into `srd-5.2.json`.
+into `srd-5.2.json`, including the 2024 weapon and armor tables and the SRD
+magic items.
 
 ## Attribution
 

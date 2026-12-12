@@ -112,6 +112,8 @@ data class Spell(
     val description: String = "",
     /** "Using a Higher-Level Spell Slot" / "Cantrip Upgrade" text. */
     val higherLevels: String = "",
+    /** Dice to roll, e.g. "8d6". Blank: worked out from the description. */
+    val dice: String = "",
 )
 
 @Serializable
@@ -130,7 +132,10 @@ data class Character(
     val species: String = "",
     val background: String = "",
     val abilities: AbilityScores = AbilityScores(),
+    /** AC typed in by the player. Used when [autoArmorClass] is off. */
     val armorClass: Int = 10,
+    /** Work out AC from equipped armor, shield and items instead of [armorClass]. */
+    val autoArmorClass: Boolean = false,
     val speed: Int = 30,
     /** When set, replaces the calculated maximum HP (for rolled HP or unusual features). */
     val maxHpOverride: Int? = null,
@@ -150,6 +155,10 @@ data class Character(
     val concentratingOn: String? = null,
     /** Feat names, looked up in the loaded content packs. */
     val feats: List<String> = emptyList(),
+    val inventory: List<Item> = emptyList(),
+    val coins: Coins = Coins(),
+    /** Weapon and armor training on top of the class's (from species, feats or subclass). */
+    val extraTraining: Set<Training> = emptySet(),
     val notes: String = "",
 )
 
@@ -166,6 +175,7 @@ fun newCharacter(
         level = level.coerceIn(1, 20),
         abilities = abilities,
         armorClass = 10 + abilityModifier(abilities.dex),
+        autoArmorClass = true,
     )
     return c.copy(currentHp = c.maxHp)
 }
