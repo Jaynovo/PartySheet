@@ -76,9 +76,14 @@ Open the folder in Android Studio (Narwhal or newer) and press Run, or:
 ```
 ./gradlew :core:test          # rules tests
 ./gradlew :app:assembleDebug  # APK in app/build/outputs/apk/debug/
+./gradlew :app:assembleRelease  # signed APK for players, needs the release key
 ```
 
 Requires JDK 17+ and the Android SDK (compileSdk 36).
+
+To hand the app to players, use a signed release APK so updates install over the
+old version and keep their characters. Setup (once) and how to share it:
+[docs/release-signing.md](docs/release-signing.md).
 
 ## Not in this version yet
 

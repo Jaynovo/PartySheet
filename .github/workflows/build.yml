@@ -3,6 +3,7 @@ name: Build
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -22,3 +23,36 @@ jobs:
         with:
           name: party-sheet-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      # Signed release APK for players. Needs the four PARTYSHEET_* repository
+      # secrets (see docs/release-signing.md); skipped when they aren't set.
+      - name: Restore release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PARTYSHEET_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing secrets set: skipping the release APK."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Build signed release APK
+        if: steps.keystore.outputs.ready == 'true'
+        env:
+          PARTYSHEET_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          PARTYSHEET_KEYSTORE_PASSWORD: ${{ secrets.PARTYSHEET_KEYSTORE_PASSWORD }}
+          PARTYSHEET_KEY_ALIAS: ${{ secrets.PARTYSHEET_KEY_ALIAS }}
+          PARTYSHEET_KEY_PASSWORD: ${{ secrets.PARTYSHEET_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/party-sheet-$version.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@v4
+        if: steps.keystore.outputs.ready == 'true'
+        with:
+          name: party-sheet-release-apk
+          path: dist/*.apk
