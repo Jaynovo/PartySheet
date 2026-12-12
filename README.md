@@ -48,7 +48,14 @@ on the phone (no account, no internet).
   (pick an upcast level or cast as a ritual), and track concentration.
 - **Features**: class and subclass features up to your level (or all 20), species
   traits, background details and feats.
-- **Settings**: Light, Dark or System theme, custom content, rules content.
+- **Settings**: Light, Dark or System theme, backup, custom content, rules content.
+- **Backup and export**: Settings > Backup saves every character, imported content
+  packs and custom content to one `.json` file (Save to file, or Share to Drive,
+  email or a chat). Restore from that file on a new phone, or open it with Party
+  Sheet from Files. Characters already on the phone that differ from the backup can
+  be kept alongside it ("(restored)" copy), replaced, or skipped; identical ones are
+  left alone. The share button on each character in the list exports just that one.
+  Restore also reads the app's own `characters.json` and older single-character files.
 - **Custom content**: make your own classes (with features per level),
   subclasses, species and backgrounds in the app, and send them to your group.
 - **Rules content**: the free SRD 5.2 is built in (339 spells, all 12 classes with

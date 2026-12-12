@@ -7,6 +7,8 @@ import androidx.activity.viewModels
 import androidx.core.content.IntentCompat
 import com.dndapp.core.addItem
 import com.dndapp.ui.ReceivedFileDialog
+import com.dndapp.ui.RestoreDialog
+import com.dndapp.ui.RestoreResultDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -25,7 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dndapp.data.BackupSharing
 import com.dndapp.data.CharacterViewModel
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import com.dndapp.ui.CharacterListScreen
 import com.dndapp.ui.CharacterSheetScreen
 import com.dndapp.ui.CustomContentScreen
@@ -79,7 +85,12 @@ private fun App(vm: CharacterViewModel = viewModel()) {
     val compendium by vm.compendium.collectAsStateWithLifecycle()
     val customPack by vm.customPack.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val pendingRestore by vm.pendingRestore.collectAsStateWithLifecycle()
     var route by rememberSaveable { mutableStateOf("list") }
+    var restoreMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     if (!loaded) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -108,12 +119,26 @@ private fun App(vm: CharacterViewModel = viewModel()) {
         )
     }
 
+    pendingRestore?.let { pending ->
+        RestoreDialog(
+            pending = pending,
+            onRestore = { choice -> vm.confirmRestore(choice) { msg -> restoreMessage = msg } },
+            onCancel = vm::cancelRestore,
+        )
+    }
+    restoreMessage?.let { msg -> RestoreResultDialog(msg, onDismiss = { restoreMessage = null }) }
+
     when {
         route == "list" -> CharacterListScreen(
             characters = characters,
             onOpen = { route = "sheet/$it" },
             onNew = { route = "new" },
             onDelete = vm::delete,
+            onShare = { c ->
+                vm.characterBackupText(c.id)?.let { text ->
+                    BackupSharing.share(context, text, BackupSharing.characterFileName(c.name), "Send ${c.name}")
+                }
+            },
             onOpenSettings = { route = "settings" },
         )
 
@@ -124,6 +149,13 @@ private fun App(vm: CharacterViewModel = viewModel()) {
             onImport = vm::importPack,
             onRemove = vm::removePack,
             onOpenCustom = { route = "custom" },
+            onSaveBackup = vm::saveBackupTo,
+            onShareBackup = {
+                scope.launch {
+                    BackupSharing.share(context, vm.fullBackupText(), BackupSharing.fullBackupName(), "Party Sheet backup")
+                }
+            },
+            onRestore = vm::openBackup,
             onBack = { route = "list" },
         )
 

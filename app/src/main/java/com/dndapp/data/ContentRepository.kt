@@ -25,9 +25,16 @@ class ContentRepository(private val context: Context) {
     }
 
     /** Reads a pack file the player picked. Returns the pack, or throws with a readable message. */
-    suspend fun importPack(uri: Uri): ContentPack = withContext(Dispatchers.IO) {
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+    suspend fun importPack(uri: Uri): ContentPack = importPackText(readText(uri))
+
+    /** Reads a file the player picked or opened with the app. */
+    suspend fun readText(uri: Uri): String = withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             ?: throw IllegalArgumentException("Couldn't open that file.")
+    }
+
+    /** Checks and saves a pack from its JSON text. Returns the pack, or throws with a readable message. */
+    suspend fun importPackText(text: String): ContentPack = withContext(Dispatchers.IO) {
         val pack = try {
             Compendium.parsePack(text)
         } catch (e: Exception) {
@@ -46,6 +53,21 @@ class ContentRepository(private val context: Context) {
     suspend fun saveCustom(pack: ContentPack) = withContext(Dispatchers.IO) {
         dir.mkdirs()
         File(dir, "$CUSTOM_ID.json").writeText(Compendium.encodePack(pack.copy(id = CUSTOM_ID)))
+    }
+
+    /** Every pack except the bundled one: what goes into a full backup. */
+    suspend fun backupPacks(): List<ContentPack> = loadAll().filter { it.id != BUNDLED_ID }
+
+    /** Writes packs from a backup (already checked by BackupCodec.packsToRestore). Returns how many were written. */
+    suspend fun restorePacks(packs: List<ContentPack>): Int = withContext(Dispatchers.IO) {
+        dir.mkdirs()
+        var written = 0
+        for (pack in packs) {
+            if (pack.id == BUNDLED_ID || pack.problems().isNotEmpty()) continue
+            File(dir, "${pack.id}.json").writeText(Compendium.encodePack(pack))
+            written++
+        }
+        written
     }
 
     suspend fun remove(id: String) = withContext(Dispatchers.IO) {

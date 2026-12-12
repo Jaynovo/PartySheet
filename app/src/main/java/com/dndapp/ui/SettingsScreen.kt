@@ -17,7 +17,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import android.net.Uri
 import com.dndapp.core.Compendium
 import com.dndapp.core.ContentPack
+import com.dndapp.data.BackupSharing
 import com.dndapp.data.ContentRepository
 import com.dndapp.data.ThemeMode
 import kotlinx.coroutines.launch
@@ -58,6 +61,9 @@ fun SettingsScreen(
     onImport: (Uri, (String) -> Unit) -> Unit,
     onRemove: (String) -> Unit,
     onOpenCustom: () -> Unit,
+    onSaveBackup: (Uri, (String) -> Unit) -> Unit,
+    onShareBackup: () -> Unit,
+    onRestore: (Uri, (String) -> Unit) -> Unit,
     onBack: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -65,6 +71,14 @@ fun SettingsScreen(
     var toRemove by remember { mutableStateOf<ContentPack?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri) { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    }
+
+    val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) onSaveBackup(uri, showMessage)
+    }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onRestore(uri, showMessage)
     }
 
     Scaffold(
@@ -109,6 +123,32 @@ fun SettingsScreen(
                     "System follows your phone's dark mode setting.",
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+            item {
+                Text("Backup", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
+            }
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Save every character, your imported content packs and your custom content to one file. " +
+                                "Keep it somewhere off this phone (Google Drive, email it to yourself) so a lost or " +
+                                "replaced phone doesn't mean a lost sheet.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { saveBackup.launch(BackupSharing.fullBackupName()) }) { Text("Save to file") }
+                            OutlinedButton(onClick = onShareBackup) { Text("Share") }
+                        }
+                        Text(
+                            "Restore adds the characters from a backup. You choose what happens to ones already here.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        OutlinedButton(
+                            onClick = { restorePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                        ) { Text("Restore from backup") }
+                    }
+                }
             }
             item {
                 Text("Custom content", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))

@@ -4,9 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import android.net.Uri
+import com.dndapp.core.Backup
+import com.dndapp.core.BackupCodec
 import com.dndapp.core.Character
+import com.dndapp.core.ConflictChoice
+import com.dndapp.core.IncomingCharacter
 import com.dndapp.core.Compendium
 import com.dndapp.core.ContentPack
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,7 +77,13 @@ class CharacterViewModel(app: Application) : AndroidViewModel(app) {
     fun importPackThen(uri: Uri, onResult: (String, ContentPack?) -> Unit) {
         viewModelScope.launch {
             try {
-                val pack = content.importPack(uri)
+                val text = content.readText(uri)
+                // A backup picked from "Import pack" opens the restore dialog instead.
+                if (BackupCodec.isBackup(text)) {
+                    openBackupText(text) { msg -> onResult(msg, null) }
+                    return@launch
+                }
+                val pack = content.importPackText(text)
                 _compendium.value = Compendium(content.loadAll())
                 onResult("Imported ${pack.name}: ${pack.summary()}.", pack)
             } catch (e: Exception) {
@@ -86,6 +98,7 @@ class CharacterViewModel(app: Application) : AndroidViewModel(app) {
     private val _received = MutableStateFlow<ReceivedFile?>(null)
     val received: StateFlow<ReceivedFile?> = _received.asStateFlow()
 
+    /** A pack is imported; a backup opens the restore dialog instead. */
     fun receiveFile(uri: Uri) = importPackThen(uri) { msg, pack -> _received.value = ReceivedFile(msg, pack) }
 
     fun clearReceived() {
@@ -96,6 +109,91 @@ class CharacterViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             content.remove(id)
             _compendium.value = Compendium(content.loadAll())
+        }
+    }
+
+    // ---- Backup and restore ----
+
+    /** Everything on the phone: all characters, imported packs and custom content. */
+    suspend fun fullBackupText(): String {
+        val backup = Backup(createdAt = System.currentTimeMillis(), characters = _characters.value, packs = content.backupPacks())
+        return withContext(Dispatchers.Default) { BackupCodec.encode(backup) }
+    }
+
+    /** One character, for moving it to another phone or sending it to the DM. */
+    fun characterBackupText(id: String): String? = _characters.value.find { it.id == id }?.let {
+        BackupCodec.encode(Backup(createdAt = System.currentTimeMillis(), characters = listOf(it)))
+    }
+
+    /** Writes a full backup to a file the player picked (Save to device, Drive, etc.). */
+    fun saveBackupTo(uri: Uri, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val text = fullBackupText()
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "w")?.use {
+                        it.write(text.toByteArray(Charsets.UTF_8))
+                    } ?: error("Couldn't write to that file.")
+                }
+                val n = _characters.value.size
+                onResult("Backed up ${if (n == 1) "1 character" else "$n characters"}.")
+            } catch (e: Exception) {
+                onResult(e.message ?: "Backup failed.")
+            }
+        }
+    }
+
+    /** A backup the player opened, waiting for them to confirm the restore. */
+    data class PendingRestore(val backup: Backup, val incoming: List<IncomingCharacter>, val newPacks: Int)
+
+    private val _pendingRestore = MutableStateFlow<PendingRestore?>(null)
+    val pendingRestore: StateFlow<PendingRestore?> = _pendingRestore.asStateFlow()
+
+    /** Reads a backup file the player picked. Shows the restore dialog, or calls [onError]. */
+    fun openBackup(uri: Uri, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                openBackupText(content.readText(uri), onError)
+            } catch (e: Exception) {
+                onError(e.message ?: "Couldn't open that file.")
+            }
+        }
+    }
+
+    private suspend fun openBackupText(text: String, onError: (String) -> Unit) {
+        val backup = try {
+            withContext(Dispatchers.Default) { BackupCodec.decode(text) }
+        } catch (e: IllegalArgumentException) {
+            onError(e.message ?: "That file isn't a Party Sheet backup."); return
+        } catch (e: Exception) {
+            onError("That file isn't a Party Sheet backup."); return
+        }
+        val newPacks = BackupCodec.packsToRestore(content.loadAll(), backup, ContentRepository.BUNDLED_ID, ContentRepository.CUSTOM_ID, "x").size
+        _pendingRestore.value = PendingRestore(backup, BackupCodec.plan(_characters.value, backup), newPacks)
+    }
+
+    fun cancelRestore() {
+        _pendingRestore.value = null
+    }
+
+    /** Restores the pending backup. [onResult] gets a summary to show the player. */
+    fun confirmRestore(choice: ConflictChoice, onResult: (String) -> Unit) {
+        val pending = _pendingRestore.value ?: return
+        _pendingRestore.value = null
+        viewModelScope.launch {
+            val stamp = System.currentTimeMillis().toString(36)
+            val packs = BackupCodec.packsToRestore(
+                content.loadAll(), pending.backup, ContentRepository.BUNDLED_ID, ContentRepository.CUSTOM_ID, stamp,
+            )
+            val packsAdded = content.restorePacks(packs)
+            if (packsAdded > 0) _compendium.value = Compendium(content.loadAll())
+            var summary = ""
+            mutate { list ->
+                val result = BackupCodec.restore(list, pending.backup, choice)
+                summary = BackupCodec.describe(result, packsAdded)
+                result.characters
+            }
+            onResult(summary)
         }
     }
 
