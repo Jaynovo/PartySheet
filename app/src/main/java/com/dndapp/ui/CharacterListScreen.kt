@@ -48,7 +48,7 @@ fun CharacterListScreen(
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onDelete: (String) -> Unit,
-    onOpenContent: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var toDelete by remember { mutableStateOf<Character?>(null) }
 
@@ -57,8 +57,8 @@ fun CharacterListScreen(
             TopAppBar(
                 title = { Text("Characters") },
                 actions = {
-                    IconButton(onClick = onOpenContent) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Rules content")
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 },
             )
@@ -112,10 +112,8 @@ private fun CharacterCard(c: Character, onClick: () -> Unit, onDelete: () -> Uni
             Column(Modifier.weight(1f)) {
                 Text(c.name, style = MaterialTheme.typography.titleLarge)
                 val subtitle = buildString {
-                    append("Level ${c.level} ")
-                    if (c.species.isNotBlank()) append("${c.species} ")
-                    append(c.characterClass.displayName)
-                    if (c.subclass.isNotBlank()) append(" (${c.subclass})")
+                    append(c.classSummary)
+                    if (c.species.isNotBlank()) append(" · ${c.species}")
                 }
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))

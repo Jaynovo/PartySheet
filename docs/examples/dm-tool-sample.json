@@ -1,0 +1,128 @@
+{
+  "format": "party-sheet-pack",
+  "version": 1,
+  "id": "example-dm-tool",
+  "name": "Example: made with the DM tool",
+  "spells": [
+    {
+      "name": "Frost Lance",
+      "level": 2,
+      "school": "Evocation",
+      "castingTime": "Action",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "description": "You hurl a lance of ice at a creature within range. Make a ranged spell attack. On a hit, the target takes 3d8 Cold damage and its Speed is reduced by 10 feet until the start of your next turn.",
+      "range": "60 feet",
+      "components": "V, S, M (a shard of ice)",
+      "duration": "Instantaneous",
+      "higherLevels": "The damage increases by 1d8 for each spell slot level above 2."
+    }
+  ],
+  "classFeatures": [
+    {
+      "className": "Barbarian",
+      "subclass": "Path of Ash",
+      "level": 3,
+      "name": "Ash Rage",
+      "description": "While your Rage is active, the first creature you hit on each of your turns takes an extra 1d6 Fire damage."
+    },
+    {
+      "className": "Fighter",
+      "subclass": null,
+      "level": 5,
+      "name": "Battle Cry",
+      "description": "As a Bonus Action, you give one ally within 30 feet Advantage on their next attack roll before the start of your next turn. You can use this feature once per Short or Long Rest."
+    }
+  ],
+  "subclasses": [
+    {
+      "className": "Barbarian",
+      "name": "Path of Ash",
+      "summary": "Burn Like the Pyre",
+      "description": "Barbarians who follow the Path of Ash carry the fury of the funeral pyre."
+    }
+  ],
+  "species": [
+    {
+      "name": "Emberkin",
+      "size": "Medium",
+      "speed": 30,
+      "traits": [
+        {
+          "name": "Fire Resistance",
+          "description": "You have Resistance to Fire damage."
+        }
+      ]
+    }
+  ],
+  "backgrounds": [
+    {
+      "name": "Gravedigger",
+      "feat": "Grave Touched",
+      "abilityScores": [
+        "Strength",
+        "Constitution",
+        "Wisdom"
+      ],
+      "skills": [
+        "Athletics",
+        "Religion"
+      ],
+      "tools": [
+        "Mason's Tools"
+      ],
+      "equipment": "Choose A or B: (A) Mason's Tools, Shovel, Lantern, Traveler's Clothes, 10 GP; or (B) 50 GP",
+      "description": "You buried the dead of a crowded city and learned what the living try to forget."
+    }
+  ],
+  "feats": [
+    {
+      "name": "Grave Touched",
+      "category": "Origin",
+      "description": "You gain the following benefits.\nUndead Sense. You know if an Undead is within 30 feet of you.\nGrave Calm. You have Advantage on saving throws to avoid or end the Frightened condition."
+    }
+  ],
+  "items": [
+    {
+      "name": "Frostbite",
+      "kind": "weapon",
+      "rarity": "Rare",
+      "requiresAttunement": true,
+      "magicBonus": 1,
+      "weaponCategory": "martial",
+      "damage": "1d8",
+      "damageType": "Slashing",
+      "versatileDamage": "1d10",
+      "properties": [
+        "Versatile"
+      ],
+      "mastery": "Sap",
+      "extraDamage": "1d6 Cold",
+      "weight": 3,
+      "description": "A longsword rimed with frost that never melts."
+    },
+    {
+      "name": "Ring of Warding",
+      "kind": "gear",
+      "acBonus": 1,
+      "saveBonus": 1,
+      "rarity": "Rare",
+      "requiresAttunement": true,
+      "description": "You gain a +1 bonus to Armor Class and saving throws while wearing this ring."
+    },
+    {
+      "name": "Ashen Plate",
+      "kind": "armor",
+      "magicBonus": 2,
+      "armorCategory": "heavy",
+      "baseAc": 18,
+      "strengthRequirement": 15,
+      "stealthDisadvantage": true,
+      "weight": 65,
+      "rarity": "Very Rare",
+      "description": "Plate armor +2, blackened by an old fire."
+    }
+  ]
+}

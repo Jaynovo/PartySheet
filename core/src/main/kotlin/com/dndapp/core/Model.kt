@@ -1,5 +1,6 @@
 package com.dndapp.core
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -47,31 +48,14 @@ data class AbilityScores(
 }
 
 /** How a class gains spell slots under the 2024 Player's Handbook. */
-enum class CasterType { NONE, FULL, HALF, PACT }
-
-/**
- * The twelve 2024 PHB classes. Subclass casters (Eldritch Knight, Arcane Trickster)
- * are not modelled yet.
- */
-enum class CharacterClass(
-    val displayName: String,
-    val hitDie: Int,
-    val casterType: CasterType,
-    val spellcastingAbility: Ability?,
-    val savingThrows: Set<Ability>,
-) {
-    BARBARIAN("Barbarian", 12, CasterType.NONE, null, setOf(Ability.STR, Ability.CON)),
-    BARD("Bard", 8, CasterType.FULL, Ability.CHA, setOf(Ability.DEX, Ability.CHA)),
-    CLERIC("Cleric", 8, CasterType.FULL, Ability.WIS, setOf(Ability.WIS, Ability.CHA)),
-    DRUID("Druid", 8, CasterType.FULL, Ability.WIS, setOf(Ability.INT, Ability.WIS)),
-    FIGHTER("Fighter", 10, CasterType.NONE, null, setOf(Ability.STR, Ability.CON)),
-    MONK("Monk", 8, CasterType.NONE, null, setOf(Ability.STR, Ability.DEX)),
-    PALADIN("Paladin", 10, CasterType.HALF, Ability.CHA, setOf(Ability.WIS, Ability.CHA)),
-    RANGER("Ranger", 10, CasterType.HALF, Ability.WIS, setOf(Ability.STR, Ability.DEX)),
-    ROGUE("Rogue", 8, CasterType.NONE, null, setOf(Ability.DEX, Ability.INT)),
-    SORCERER("Sorcerer", 6, CasterType.FULL, Ability.CHA, setOf(Ability.CON, Ability.CHA)),
-    WARLOCK("Warlock", 8, CasterType.PACT, Ability.CHA, setOf(Ability.WIS, Ability.CHA)),
-    WIZARD("Wizard", 6, CasterType.FULL, Ability.INT, setOf(Ability.INT, Ability.WIS)),
+@Serializable
+enum class CasterType(val displayName: String) {
+    @SerialName("none") NONE("No spellcasting"),
+    @SerialName("full") FULL("Full caster (Wizard)"),
+    @SerialName("half") HALF("Half caster (Paladin)"),
+    /** Eldritch Knight, Arcane Trickster. */
+    @SerialName("third") THIRD("Third caster (Eldritch Knight)"),
+    @SerialName("pact") PACT("Pact Magic (Warlock)"),
 }
 
 enum class Skill(val displayName: String, val ability: Ability) {
@@ -112,6 +96,10 @@ data class Spell(
     val description: String = "",
     /** "Using a Higher-Level Spell Slot" / "Cantrip Upgrade" text. */
     val higherLevels: String = "",
+    /** Dice to roll, e.g. "8d6". Blank: worked out from the description. */
+    val dice: String = "",
+    /** Class this spell is prepared for, so its DC uses that class's ability. Blank: the first spellcasting class. */
+    val sourceClass: String = "",
 )
 
 @Serializable
@@ -124,22 +112,31 @@ data class DeathSaves(val successes: Int = 0, val failures: Int = 0) {
 data class Character(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val characterClass: CharacterClass,
-    val subclass: String = "",
-    val level: Int = 1,
+    /** Every class the character has levels in, the starting class first. */
+    val classes: List<ClassLevel> = emptyList(),
     val species: String = "",
     val background: String = "",
     val abilities: AbilityScores = AbilityScores(),
+    /** AC typed in by the player. Used when [autoArmorClass] is off. */
     val armorClass: Int = 10,
+    /** Work out AC from equipped armor, shield and items instead of [armorClass]. */
+    val autoArmorClass: Boolean = false,
     val speed: Int = 30,
     /** When set, replaces the calculated maximum HP (for rolled HP or unusual features). */
     val maxHpOverride: Int? = null,
+    /** Rolled HP at level up minus the fixed value (negative if the rolls were low). */
+    val hpRollAdjustment: Int = 0,
+    /** Extra max HP per character level (Tough feat, Dwarven Toughness, Draconic Resilience). */
+    val hpPerLevelBonus: Int = 0,
     val currentHp: Int = 0,
     val tempHp: Int = 0,
-    val hitDiceSpent: Int = 0,
+    /** Spent Hit Point Dice by die size (8 -> 2 means two d8s spent). */
+    val spentHitDice: Map<Int, Int> = emptyMap(),
     val deathSaves: DeathSaves = DeathSaves(),
     /** 2024 exhaustion: 0..6, level 6 is death. */
     val exhaustion: Int = 0,
+    /** Conditions other than exhaustion (which has levels, see [exhaustion]). */
+    val conditions: Set<Condition> = emptySet(),
     val skillProficiencies: Set<Skill> = emptySet(),
     val expertise: Set<Skill> = emptySet(),
     /** Expended slots, index 0 = 1st-level slots. Always 9 entries. */
@@ -150,22 +147,50 @@ data class Character(
     val concentratingOn: String? = null,
     /** Feat names, looked up in the loaded content packs. */
     val feats: List<String> = emptyList(),
+    val inventory: List<Item> = emptyList(),
+    val coins: Coins = Coins(),
+    /** Weapon and armor training on top of the classes' (from species, feats or subclass). */
+    val extraTraining: Set<Training> = emptySet(),
     val notes: String = "",
-)
+    // Saved by app versions before multiclassing; moved into [classes] by normalized().
+    @SerialName("characterClass") val legacyClass: String? = null,
+    @SerialName("subclass") val legacySubclass: String? = null,
+    @SerialName("level") val legacyLevel: Int? = null,
+    @SerialName("hitDiceSpent") val legacyHitDiceSpent: Int? = null,
+) {
+    /** Character level: the sum of all class levels. */
+    val level: Int get() = classes.sumOf { it.level }.coerceAtLeast(1)
+
+    /** The starting class (the one taken at character level 1). */
+    val primaryClass: ClassLevel get() = classes.firstOrNull() ?: BuiltInClasses.FIGHTER.toClassLevel()
+
+    /** "Fighter 5 / Wizard 2". */
+    val classSummary: String
+        get() = if (classes.size <= 1) "Level $level ${primaryClass.name}" + primaryClass.subclass.let { if (it.isBlank()) "" else " ($it)" }
+        else "Level $level · " + classes.joinToString(" / ") { "${it.name} ${it.level}" }
+
+    fun hasClass(name: String): Boolean = classes.any { it.isNamed(name) }
+
+    fun classNamed(name: String): ClassLevel? = classes.firstOrNull { it.isNamed(name) }
+
+    /** Levels in the named class (0 if none). Class features scale with this, not character level. */
+    fun classLevel(name: String): Int = classes.filter { it.isNamed(name) }.sumOf { it.level }
+}
 
 /** Creates a new character at full HP. */
 fun newCharacter(
     name: String,
-    characterClass: CharacterClass,
+    characterClass: ClassEntry,
     level: Int = 1,
     abilities: AbilityScores = AbilityScores(),
+    subclass: String = "",
 ): Character {
     val c = Character(
         name = name,
-        characterClass = characterClass,
-        level = level.coerceIn(1, 20),
+        classes = listOf(characterClass.toClassLevel(level, subclass, first = true)),
         abilities = abilities,
         armorClass = 10 + abilityModifier(abilities.dex),
+        autoArmorClass = true,
     )
     return c.copy(currentHp = c.maxHp)
 }

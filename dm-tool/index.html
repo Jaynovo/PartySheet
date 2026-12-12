@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Party Sheet DM Tool</title>
+<style>
+  :root {
+    --bg: #14120f; --panel: #1d1a16; --panel2: #26221d; --line: #3a342c;
+    --text: #efe8dc; --muted: #a69c8c; --accent: #f0a53a; --accent-ink: #1a1206;
+    --bad: #ef6b5b; --warn: #e8c35a; --ok: #7cc58a;
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f2ea; --panel: #fffdf8; --panel2: #f1ebe0; --line: #ddd3c2;
+      --text: #231d14; --muted: #6f6556; --accent: #b86e07; --accent-ink: #fff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+  h1, h2, h3 { font-family: "Space Grotesk", Inter, system-ui, sans-serif; margin: 0; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.danger { color: var(--bad); }
+  button.link { background: none; border: none; padding: 2px 4px; color: var(--muted); }
+  input, select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  input[type=checkbox] { width: auto; }
+  textarea { min-height: 90px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .app { display: grid; grid-template-columns: 240px 280px 1fr; height: 100vh; }
+  .col { overflow: auto; border-right: 1px solid var(--line); }
+  .side { background: var(--panel); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .side h1 { font-size: 18px; } .side h1 span { color: var(--accent); }
+  .nav button { display: flex; justify-content: space-between; width: 100%; margin-bottom: 4px; text-align: left; background: none; border-color: transparent; }
+  .nav button.on { background: var(--panel2); border-color: var(--line); color: var(--accent); }
+  .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stack { display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .list { padding: 12px; }
+  .list .entry { padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  .list .entry:hover { background: var(--panel); }
+  .list .entry.on { background: var(--panel2); border-color: var(--line); }
+  .entry small { display: block; color: var(--muted); }
+  .entry .dot { color: var(--bad); }
+  .main { padding: 18px 22px; overflow: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .field.wide { grid-column: 1 / -1; }
+  .field .hint { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .checks label { color: var(--text); font-size: 13px; display: flex; gap: 4px; align-items: center; margin: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-top: 16px; }
+  .card h3 { font-size: 14px; margin-bottom: 8px; color: var(--muted); font-weight: 500; }
+  .preview .title { font-size: 17px; font-weight: 700; font-family: "Space Grotesk", Inter, sans-serif; }
+  .preview .sub { color: var(--muted); font-style: italic; margin-bottom: 8px; }
+  .preview .stat { display: flex; gap: 6px; } .preview .stat b { min-width: 110px; }
+  .preview p { white-space: pre-wrap; margin: 8px 0 0; }
+  .sublist { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .subitem { display: grid; grid-template-columns: 70px 1fr auto; gap: 6px; align-items: start; }
+  .subitem.notlevel { grid-template-columns: 1fr auto; }
+  .subitem textarea { grid-column: 1 / -2; min-height: 60px; }
+  .problems { margin: 0; padding-left: 18px; }
+  .problems li.err { color: var(--bad); } .problems li.warn { color: var(--warn); }
+  .okline { color: var(--ok); }
+  .banner { background: var(--panel2); border-left: 3px solid var(--warn); padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 360px; overflow: auto; margin: 0; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); padding: 8px 16px; border-radius: 20px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .drop { outline: 3px dashed var(--accent); outline-offset: -8px; }
+  @media (max-width: 900px) { .app { grid-template-columns: 1fr; height: auto; } .col { border-right: none; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="col side">
+    <h1>Party Sheet <span>DM Tool</span></h1>
+    <div class="stack">
+      <div class="field"><label for="p-name">Pack name (players see this)</label><input id="p-name" placeholder="Loot: Crypt of Ashes"></div>
+      <div class="field"><label for="p-id">Pack id</label><input id="p-id" placeholder="crypt-of-ashes">
+        <div class="hint">Same id again replaces the earlier pack on the phone. Use a new id for each new handout.</div></div>
+      <div class="field"><label for="p-attr">Attribution (optional)</label><input id="p-attr"></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="stack">
+      <button class="primary" id="b-export">Export pack file</button>
+      <button id="b-copy">Copy JSON</button>
+      <button id="b-open">Open pack file…</button>
+      <button id="b-merge">Add entries from file…</button>
+      <button id="b-new" class="danger">New empty pack</button>
+      <input type="file" id="file" accept=".json,application/json" hidden multiple>
+      <div class="hint" style="color:var(--muted);font-size:11px">Work is saved in this browser automatically. Drop a .json file anywhere to open it.</div>
+    </div>
+  </aside>
+  <section class="col list" id="list"></section>
+  <main class="main" id="main"></main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// Reference data (D&D 2024 rules). Base weapons and armor come from the SRD 5.2
+// pack bundled with the app.
+// ---------------------------------------------------------------------------
+const BASE_ITEMS = /*BASE_ITEMS*/[{"name":"Battleaxe","kind":"weapon","weaponCategory":"martial","damage":"1d8","damageType":"Slashing","versatileDamage":"1d10","properties":["Versatile"],"mastery":"Topple","weight":4,"cost":"10 gp"},{"name":"Blowgun","kind":"weapon","weaponCategory":"martial","ranged":true,"damage":"1","damageType":"Piercing","properties":["Ammunition","Loading"],"mastery":"Vex","range":"25/100 ft","weight":1,"cost":"10 gp"},{"name":"Breastplate","kind":"armor","armorCategory":"medium","baseAc":14,"weight":20,"cost":"400 gp"},{"name":"Chain Mail","kind":"armor","armorCategory":"heavy","baseAc":16,"strengthRequirement":13,"stealthDisadvantage":true,"weight":55,"cost":"75 gp"},{"name":"Chain Shirt","kind":"armor","armorCategory":"medium","baseAc":13,"weight":14,"cost":"50 gp"},{"name":"Club","kind":"weapon","weaponCategory":"simple","damage":"1d4","damageType":"Bludgeoning","properties":["Light"],"mastery":"Slow","weight":2,"cost":"1 sp"},{"name":"Dagger","kind":"weapon","weaponCategory":"simple","damage":"1d4","damageType":"Piercing","properties":["Finesse","Light","Thrown"],"mastery":"Nick","range":"20/60 ft","weight":1,"cost":"2 gp"},{"name":"Dart","kind":"weapon","weaponCategory":"simple","ranged":true,"damage":"1d4","damageType":"Piercing","properties":["Finesse","Thrown"],"mastery":"Vex","range":"20/60 ft","weight":0.25,"cost":"5 gp"},{"name":"Flail","kind":"weapon","weaponCategory":"martial","damage":"1d8","damageType":"Bludgeoning","mastery":"Sap","weight":2,"cost":"10 gp"},{"name":"Glaive","kind":"weapon","weaponCategory":"martial","damage":"1d10","damageType":"Slashing","properties":["Heavy","Reach","Two-Handed"],"mastery":"Graze","weight":6,"cost":"20 gp"},{"name":"Greataxe","kind":"weapon","weaponCategory":"martial","damage":"1d12","damageType":"Slashing","properties":["Heavy","Two-Handed"],"mastery":"Cleave","weight":7,"cost":"30 gp"},{"name":"Greatclub","kind":"weapon","weaponCategory":"simple","damage":"1d8","damageType":"Bludgeoning","properties":["Two-Handed"],"mastery":"Push","weight":10,"cost":"2 sp"},{"name":"Greatsword","kind":"weapon","weaponCategory":"martial","damage":"2d6","damageType":"Slashing","properties":["Heavy","Two-Handed"],"mastery":"Graze","weight":6,"cost":"50 gp"},{"name":"Halberd","kind":"weapon","weaponCategory":"martial","damage":"1d10","damageType":"Slashing","properties":["Heavy","Reach","Two-Handed"],"mastery":"Cleave","weight":6,"cost":"20 gp"},{"name":"Half-Plate Armor","kind":"armor","armorCategory":"medium","baseAc":15,"stealthDisadvantage":true,"weight":40,"cost":"750 gp"},{"name":"Hand Crossbow","kind":"weapon","weaponCategory":"martial","ranged":true,"damage":"1d6","damageType":"Piercing","properties":["Ammunition","Light","Loading"],"mastery":"Vex","range":"30/120 ft","weight":2,"cost":"25 gp"},{"name":"Handaxe","kind":"weapon","weaponCategory":"simple","damage":"1d6","damageType":"Slashing","properties":["Light","Thrown"],"mastery":"Vex","range":"20/60 ft","weight":2,"cost":"5 gp"},{"name":"Heavy Crossbow","kind":"weapon","weaponCategory":"martial","ranged":true,"damage":"1d10","damageType":"Piercing","properties":["Ammunition","Heavy","Loading","Two-Handed"],"mastery":"Push","range":"100/400 ft","weight":18,"cost":"50 gp"},{"name":"Hide Armor","kind":"armor","armorCategory":"light","baseAc":12,"weight":12,"cost":"10 gp"},{"name":"Javelin","kind":"weapon","weaponCategory":"simple","damage":"1d6","damageType":"Piercing","properties":["Thrown"],"mastery":"Slow","range":"30/120 ft","weight":2,"cost":"5 gp"},{"name":"Lance","kind":"weapon","weaponCategory":"martial","damage":"1d10","damageType":"Piercing","properties":["Heavy","Reach","Two-Handed"],"mastery":"Topple","weight":6,"cost":"10 gp"},{"name":"Leather Armor","kind":"armor","armorCategory":"light","baseAc":11,"weight":10,"cost":"10 gp"},{"name":"Light Crossbow","kind":"weapon","weaponCategory":"simple","ranged":true,"damage":"1d8","damageType":"Piercing","properties":["Ammunition","Loading","Two-Handed"],"mastery":"Slow","range":"80/320 ft","weight":5,"cost":"25 gp"},{"name":"Light Hammer","kind":"weapon","weaponCategory":"simple","damage":"1d4","damageType":"Bludgeoning","properties":["Light","Thrown"],"mastery":"Nick","range":"20/60 ft","weight":2,"cost":"2 gp"},{"name":"Longbow","kind":"weapon","weaponCategory":"martial","ranged":true,"damage":"1d8","damageType":"Piercing","properties":["Ammunition","Heavy","Two-Handed"],"mastery":"Slow","range":"150/600 ft","weight":2,"cost":"5 gp"},{"name":"Longsword","kind":"weapon","weaponCategory":"martial","damage":"1d8","damageType":"Slashing","versatileDamage":"1d10","properties":["Versatile"],"mastery":"Sap","weight":3,"cost":"15 gp"},{"name":"Mace","kind":"weapon","weaponCategory":"simple","damage":"1d6","damageType":"Bludgeoning","mastery":"Sap","weight":2,"cost":"5 gp"},{"name":"Maul","kind":"weapon","weaponCategory":"martial","damage":"2d6","damageType":"Bludgeoning","properties":["Heavy","Two-Handed"],"mastery":"Topple","weight":10,"cost":"10 gp"},{"name":"Morningstar","kind":"weapon","weaponCategory":"martial","damage":"1d8","damageType":"Piercing","mastery":"Sap","weight":4,"cost":"15 gp"},{"name":"Musket","kind":"weapon","weaponCategory":"martial","ranged":true,"damage":"1d12","damageType":"Piercing","properties":["Ammunition","Loading","Two-Handed"],"mastery":"Slow","range":"40/120 ft","weight":10,"cost":"500 gp"},{"name":"Padded Armor","kind":"armor","armorCategory":"light","baseAc":11,"stealthDisadvantage":true,"weight":8,"cost":"5 gp"},{"name":"Pike","kind":"weapon","weaponCategory":"martial","damage":"1d10","damageType":"Piercing","properties":["Heavy","Reach","Two-Handed"],"mastery":"Push","weight":6,"cost":"5 gp"},{"name":"Pistol","kind":"weapon","weaponCategory":"martial","ranged":true,"damage":"1d10","damageType":"Piercing","properties":["Ammunition","Loading"],"mastery":"Vex","range":"30/90 ft","weight":3,"cost":"250 gp"},{"name":"Plate Armor","kind":"armor","armorCategory":"heavy","baseAc":18,"strengthRequirement":15,"stealthDisadvantage":true,"weight":65,"cost":"1500 gp"},{"name":"Quarterstaff","kind":"weapon","weaponCategory":"simple","damage":"1d6","damageType":"Bludgeoning","versatileDamage":"1d8","properties":["Versatile"],"mastery":"Topple","weight":4,"cost":"2 sp"},{"name":"Rapier","kind":"weapon","weaponCategory":"martial","damage":"1d8","damageType":"Piercing","properties":["Finesse"],"mastery":"Vex","weight":2,"cost":"25 gp"},{"name":"Ring Mail","kind":"armor","armorCategory":"heavy","baseAc":14,"stealthDisadvantage":true,"weight":40,"cost":"30 gp"},{"name":"Scale Mail","kind":"armor","armorCategory":"medium","baseAc":14,"stealthDisadvantage":true,"weight":45,"cost":"50 gp"},{"name":"Scimitar","kind":"weapon","weaponCategory":"martial","damage":"1d6","damageType":"Slashing","properties":["Finesse","Light"],"mastery":"Nick","weight":3,"cost":"25 gp"},{"name":"Shield","kind":"shield","baseAc":2,"weight":6,"cost":"10 gp"},{"name":"Shortbow","kind":"weapon","weaponCategory":"simple","ranged":true,"damage":"1d6","damageType":"Piercing","properties":["Ammunition","Two-Handed"],"mastery":"Vex","range":"80/320 ft","weight":2,"cost":"25 gp"},{"name":"Shortsword","kind":"weapon","weaponCategory":"martial","damage":"1d6","damageType":"Piercing","properties":["Finesse","Light"],"mastery":"Vex","weight":2,"cost":"10 gp"},{"name":"Sickle","kind":"weapon","weaponCategory":"simple","damage":"1d4","damageType":"Slashing","properties":["Light"],"mastery":"Nick","weight":2,"cost":"1 gp"},{"name":"Sling","kind":"weapon","weaponCategory":"simple","ranged":true,"damage":"1d4","damageType":"Piercing","properties":["Ammunition"],"mastery":"Slow","range":"30/120 ft","cost":"1 sp"},{"name":"Spear","kind":"weapon","weaponCategory":"simple","damage":"1d6","damageType":"Piercing","versatileDamage":"1d8","properties":["Thrown","Versatile"],"mastery":"Sap","range":"20/60 ft","weight":2,"cost":"5 gp"},{"name":"Splint Armor","kind":"armor","armorCategory":"heavy","baseAc":17,"strengthRequirement":15,"stealthDisadvantage":true,"weight":60,"cost":"200 gp"},{"name":"Studded Leather Armor","kind":"armor","armorCategory":"light","baseAc":12,"weight":13,"cost":"45 gp"},{"name":"Trident","kind":"weapon","weaponCategory":"martial","damage":"1d6","damageType":"Piercing","versatileDamage":"1d8","properties":["Thrown","Versatile"],"mastery":"Topple","range":"20/60 ft","weight":4,"cost":"5 gp"},{"name":"War Pick","kind":"weapon","weaponCategory":"martial","damage":"1d8","damageType":"Piercing","versatileDamage":"1d10","properties":["Versatile"],"mastery":"Sap","weight":2,"cost":"5 gp"},{"name":"Warhammer","kind":"weapon","weaponCategory":"martial","damage":"1d8","damageType":"Bludgeoning","versatileDamage":"1d10","properties":["Versatile"],"mastery":"Push","weight":5,"cost":"15 gp"},{"name":"Whip","kind":"weapon","weaponCategory":"martial","damage":"1d4","damageType":"Slashing","properties":["Finesse","Reach"],"mastery":"Slow","weight":3,"cost":"2 gp"}];
+const CLASSES = ["Barbarian","Bard","Cleric","Druid","Fighter","Monk","Paladin","Ranger","Rogue","Sorcerer","Warlock","Wizard"];
+const ABILITIES = ["Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"];
+const SKILLS = ["Acrobatics","Animal Handling","Arcana","Athletics","Deception","History","Insight","Intimidation","Investigation","Medicine","Nature","Perception","Performance","Persuasion","Religion","Sleight of Hand","Stealth","Survival"];
+const SCHOOLS = ["Abjuration","Conjuration","Divination","Enchantment","Evocation","Illusion","Necromancy","Transmutation"];
+const DAMAGE_TYPES = ["Acid","Bludgeoning","Cold","Fire","Force","Lightning","Necrotic","Piercing","Poison","Psychic","Radiant","Slashing","Thunder"];
+const PROPERTIES = ["Finesse","Light","Heavy","Thrown","Two-Handed","Versatile","Reach","Ammunition","Loading"];
+const MASTERIES = ["Cleave","Graze","Nick","Push","Sap","Slow","Topple","Vex"];
+const RARITIES = ["Common","Uncommon","Rare","Very Rare","Legendary","Artifact"];
+const FEAT_CATEGORIES = ["Origin","General","Fighting Style","Epic Boon"];
+const TRAINING_W = ["Simple weapons","Martial weapons"];
+const TRAINING_A = ["Light armor","Medium armor","Heavy armor","Shields"];
+const DICE_RE = /^\s*(\d*d\d+|\d+)(\s*[+-]\s*(\d*d\d+|\d+))*\s*$/i;
+const EXTRA_RE = /^\s*\d*d\d+(\s*[+-]\s*\d+)?(\s+[A-Za-z]+)?\s*$/i;
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+// ---------------------------------------------------------------------------
+// Sections and their fields. `def` is the app's default: fields still at their
+// default are left out of the file (the app fills them in).
+// ---------------------------------------------------------------------------
+const isKind = (...k) => e => k.includes(e.kind || "gear");
+const allClasses = () => CLASSES.concat(state.classes.map(c => c.name).filter(n => n && !CLASSES.includes(n)));
+
+const SECTIONS = {
+  items: {
+    label: "Items", one: "item", blank: () => ({ name: "", kind: "gear" }),
+    sub: e => [kindLabel(e), e.rarity, e.requiresAttunement ? "attunement" : ""].filter(Boolean).join(" · "),
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "kind", label: "Kind", type: "select", options: [["weapon","Weapon"],["armor","Armor"],["shield","Shield"],["gear","Other (ring, wondrous item, potion…)"]], def: "gear", keep: true },
+      { key: "_base", label: "Start from a base item", type: "base", show: isKind("weapon","armor","shield"), hint: "Fills in the stats from the 2024 tables. Leave weapon/armor stats empty to let the player pick (like “Weapon +1”)." },
+      { key: "rarity", label: "Rarity", type: "combo", options: RARITIES, def: "", hint: "Empty for mundane items." },
+      { key: "requiresAttunement", label: "Requires attunement", type: "bool", def: false },
+      { key: "quantity", label: "Quantity", type: "number", def: 1, min: 1 },
+      { key: "magicBonus", label: "Magic bonus (+1/+2/+3)", type: "number", def: 0, min: 0, max: 3, show: isKind("weapon","armor","shield"), hint: "Weapons: attack and damage. Armor/shields: AC." },
+      { key: "weaponCategory", label: "Weapon category", type: "select", options: [["simple","Simple"],["martial","Martial"]], def: "simple", show: isKind("weapon") },
+      { key: "ranged", label: "Ranged weapon", type: "bool", def: false, show: isKind("weapon") },
+      { key: "damage", label: "Damage dice", type: "text", def: "", placeholder: "1d8", show: isKind("weapon") },
+      { key: "damageType", label: "Damage type", type: "combo", options: DAMAGE_TYPES, def: "", show: isKind("weapon") },
+      { key: "versatileDamage", label: "Versatile (two-handed) damage", type: "text", def: "", placeholder: "1d10", show: e => isKind("weapon")(e) && (e.properties || []).includes("Versatile") },
+      { key: "range", label: "Range", type: "text", def: "", placeholder: "80/320 ft", show: e => isKind("weapon")(e) && (e.ranged || (e.properties || []).includes("Thrown")) },
+      { key: "properties", label: "Properties", type: "checks", options: PROPERTIES, def: [], show: isKind("weapon"), wide: true },
+      { key: "mastery", label: "Mastery", type: "select", options: [["","None"]].concat(MASTERIES.map(m => [m, m])), def: "", show: isKind("weapon") },
+      { key: "extraDamage", label: "Extra damage on hit", type: "text", def: "", placeholder: "1d6 Fire", show: isKind("weapon") },
+      { key: "armorCategory", label: "Armor category", type: "select", options: [["light","Light (+ Dex)"],["medium","Medium (+ Dex, max 2)"],["heavy","Heavy (no Dex)"]], def: "light", show: isKind("armor") },
+      { key: "baseAc", label: "Base AC", type: "number", def: 0, min: 0, show: isKind("armor","shield"), hint: "Armor: its AC (Chain Mail 16). Shield: its bonus (2)." },
+      { key: "strengthRequirement", label: "Strength requirement", type: "number", def: 0, min: 0, show: isKind("armor") },
+      { key: "stealthDisadvantage", label: "Stealth disadvantage", type: "bool", def: false, show: isKind("armor") },
+      { key: "acBonus", label: "AC bonus while worn", type: "number", def: 0, hint: "e.g. Ring of Protection +1" },
+      { key: "saveBonus", label: "Saving throw bonus while worn", type: "number", def: 0 },
+      { key: "weight", label: "Weight (lb)", type: "number", def: 0, step: "any", min: 0 },
+      { key: "cost", label: "Cost", type: "text", def: "", placeholder: "50 gp" },
+      { key: "description", label: "Description", type: "textarea", def: "", wide: true },
+    ],
+  },
+  spells: {
+    label: "Spells", one: "spell", blank: () => ({ name: "", level: 1 }),
+    sub: e => (e.level === 0 ? "Cantrip" : "Level " + e.level) + (e.school ? " · " + e.school : ""),
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "level", label: "Level", type: "select", options: [[0,"Cantrip"]].concat([1,2,3,4,5,6,7,8,9].map(l => [l, "Level " + l])), keep: true, num: true },
+      { key: "school", label: "School", type: "select", options: [["","—"]].concat(SCHOOLS.map(s => [s, s])), def: "" },
+      { key: "castingTime", label: "Casting time", type: "combo", options: ["Action","Bonus Action","Reaction","1 minute","10 minutes","1 hour"], def: "", hint: "Don't add “or Ritual”: tick Ritual instead." },
+      { key: "range", label: "Range", type: "combo", options: ["Self","Touch","30 feet","60 feet","90 feet","120 feet","150 feet"], def: "" },
+      { key: "components", label: "Components", type: "text", def: "", placeholder: "V, S, M (a shard of ice)" },
+      { key: "duration", label: "Duration", type: "combo", options: ["Instantaneous","1 round","1 minute","10 minutes","1 hour","8 hours","24 hours","Until dispelled"], def: "", hint: "Without “Concentration, up to”: tick Concentration." },
+      { key: "concentration", label: "Concentration", type: "bool", def: false },
+      { key: "ritual", label: "Ritual", type: "bool", def: false },
+      { key: "classes", label: "Spell lists", type: "checks", options: allClasses, def: [], wide: true },
+      { key: "description", label: "Description", type: "textarea", def: "", wide: true },
+      { key: "higherLevels", label: "Using a higher-level spell slot / cantrip upgrade", type: "textarea", def: "", wide: true },
+    ],
+  },
+  feats: {
+    label: "Feats", one: "feat", blank: () => ({ name: "", category: "General" }),
+    sub: e => [e.category, e.prerequisite].filter(Boolean).join(" · "),
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "category", label: "Category", type: "select", options: [["","—"]].concat(FEAT_CATEGORIES.map(c => [c, c])), def: "" },
+      { key: "prerequisite", label: "Prerequisite", type: "text", def: "", placeholder: "Level 4+, Strength 13+" },
+      { key: "repeatable", label: "Repeatable", type: "bool", def: false },
+      { key: "description", label: "Description", type: "textarea", def: "", wide: true },
+    ],
+  },
+  subclasses: {
+    label: "Subclasses", one: "subclass", blank: () => ({ className: "Fighter", name: "", features: [] }),
+    sub: e => e.className + " · " + (e.features || []).length + " features",
+    fields: [
+      { key: "className", label: "Class", type: "select", options: () => allClasses().map(c => [c, c]), keep: true },
+      { key: "name", label: "Name", type: "text", required: true, placeholder: "Path of the Storm Herald" },
+      { key: "summary", label: "Tagline", type: "text", def: "", wide: true },
+      { key: "casterType", label: "Spellcasting", type: "select", options: [["","None (or from the class)"],["third","Third caster (like Eldritch Knight)"]], def: "" },
+      { key: "spellcastingAbility", label: "Spellcasting ability", type: "select", options: [["","—"]].concat(ABILITIES.map(a => [a, a])), def: "", show: e => !!e.casterType },
+      { key: "description", label: "Description", type: "textarea", def: "", wide: true },
+      { key: "features", label: "Features (by level)", type: "features", wide: true },
+    ],
+  },
+  classFeatures: {
+    label: "Class features", one: "feature", blank: () => ({ className: "Fighter", subclass: "", level: 1, name: "" }),
+    sub: e => e.className + (e.subclass ? " (" + e.subclass + ")" : "") + " · level " + e.level,
+    intro: "Extra features for an existing class or subclass, e.g. a homebrew Fighter option. Features of your own subclasses and classes go in those sections.",
+    fields: [
+      { key: "className", label: "Class", type: "select", options: () => allClasses().map(c => [c, c]), keep: true },
+      { key: "subclass", label: "Subclass (empty: whole class)", type: "text", def: "" },
+      { key: "level", label: "Level", type: "number", min: 1, max: 20, keep: true },
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "description", label: "Description", type: "textarea", def: "", wide: true },
+    ],
+  },
+  species: {
+    label: "Species", one: "species", blank: () => ({ name: "", size: "Medium", speed: 30, traits: [] }),
+    sub: e => [e.size, (e.speed ?? 30) + " ft", (e.traits || []).length + " traits"].filter(Boolean).join(" · "),
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "size", label: "Size", type: "combo", options: ["Small","Medium","Medium or Small","Large"], def: "" },
+      { key: "speed", label: "Speed (ft)", type: "number", def: 30, min: 0, step: 5, keep: true },
+      { key: "traits", label: "Traits", type: "traits", wide: true },
+      { key: "options", label: "Lineage / ancestry options (optional)", type: "traits", wide: true },
+    ],
+  },
+  backgrounds: {
+    label: "Origins (backgrounds)", one: "background", blank: () => ({ name: "", abilityScores: [], skills: [], tools: [] }),
+    sub: e => [(e.abilityScores || []).map(a => a.slice(0, 3).toUpperCase()).join("/"), e.feat].filter(Boolean).join(" · "),
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "feat", label: "Origin feat", type: "combo", options: () => state.feats.filter(f => f.category === "Origin").map(f => f.name).concat(["Alert","Crafter","Healer","Lucky","Magic Initiate (Cleric)","Magic Initiate (Druid)","Magic Initiate (Wizard)","Musician","Savage Attacker","Skilled","Tavern Brawler","Tough"]), def: "" },
+      { key: "abilityScores", label: "Ability scores (pick 3)", type: "checks", options: ABILITIES, def: [], wide: true },
+      { key: "skills", label: "Skill proficiencies (pick 2)", type: "checks", options: SKILLS, def: [], wide: true },
+      { key: "tools", label: "Tool proficiency", type: "tags", def: [], placeholder: "Thieves' Tools" },
+      { key: "equipment", label: "Equipment", type: "textarea", def: "", wide: true, placeholder: "Choose A or B: (A) …; or (B) 50 GP" },
+      { key: "description", label: "Description", type: "textarea", def: "", wide: true },
+    ],
+  },
+  classes: {
+    label: "Classes (new)", one: "class", blank: () => ({ name: "", hitDie: 8, casterType: "none", spellcastingAbility: "", savingThrows: [], primaryAbility: [], skillChoices: 2, skillOptions: [], weaponTraining: ["Simple weapons"], armorTraining: [], features: [] }),
+    sub: e => "d" + e.hitDie + " · " + (e.features || []).length + " features",
+    intro: "Brand-new classes. Players need the app version with custom class support (coming in the next app update); older versions refuse a pack with a new class. Subclasses, spells and features can name your class.",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "hitDie", label: "Hit die", type: "select", options: [6,8,10,12].map(d => [d, "d" + d]), keep: true, num: true },
+      { key: "casterType", label: "Spellcasting", type: "select", options: [["none","None"],["full","Full caster (like Wizard)"],["half","Half caster (like Paladin)"],["third","Third caster (like Eldritch Knight)"],["pact","Pact Magic (like Warlock)"]], keep: true },
+      { key: "spellcastingAbility", label: "Spellcasting ability", type: "select", options: [["","—"]].concat(ABILITIES.map(a => [a, a])), keep: true, nullIfEmpty: true, show: e => e.casterType !== "none" },
+      { key: "primaryAbility", label: "Primary ability", type: "checks", options: ABILITIES, keep: true, wide: true },
+      { key: "primaryAbilityAll", label: "Multiclassing needs 13 in ALL primary abilities (not just one)", type: "bool", def: false, wide: true },
+      { key: "savingThrows", label: "Saving throw proficiencies (pick 2)", type: "checks", options: ABILITIES, keep: true, wide: true },
+      { key: "skillChoices", label: "Number of skills to choose", type: "number", min: 0, max: 6, keep: true },
+      { key: "skillOptions", label: "Skills to choose from", type: "checks", options: SKILLS, keep: true, wide: true },
+      { key: "weaponTraining", label: "Weapon training", type: "checks", options: TRAINING_W, keep: true, wide: true },
+      { key: "armorTraining", label: "Armor training", type: "checks", options: TRAINING_A, keep: true, wide: true },
+      { key: "subclassLevel", label: "Subclass at level", type: "number", def: 3, min: 1, max: 20 },
+      { key: "featLevels", label: "Ability Score Improvement / feat levels", type: "numlist", def: [4,8,12,16,19], hint: "19 is the Epic Boon." },
+      { key: "multiclassTraining", label: "Training when multiclassing into it", type: "checks", options: TRAINING_W.concat(TRAINING_A), def: [], wide: true },
+      { key: "multiclassSkillChoices", label: "Skills gained when multiclassing into it", type: "number", def: 0, min: 0, max: 4 },
+      { key: "cantripsKnown", label: "Cantrips known per level (20 numbers, optional)", type: "numlist", def: [], wide: true, show: e => e.casterType !== "none", placeholder: "3, 3, 3, 4, 4, …" },
+      { key: "preparedSpells", label: "Prepared spells per level (20 numbers, optional)", type: "numlist", def: [], wide: true, show: e => e.casterType !== "none", placeholder: "4, 5, 6, 7, 9, …" },
+      { key: "description", label: "Description", type: "textarea", def: "", wide: true },
+      { key: "features", label: "Class features (by level)", type: "features", wide: true },
+    ],
+  },
+};
+const ORDER = ["items","spells","feats","subclasses","classFeatures","species","backgrounds","classes"];
+
+// ---------------------------------------------------------------------------
+// State, persisted in localStorage.
+// ---------------------------------------------------------------------------
+const STORE = "partysheet-dm-tool-v1";
+let state = emptyState();
+let current = { section: "items", index: -1 };
+
+function emptyState() {
+  const s = { pack: { id: "", name: "", attribution: "" } };
+  ORDER.forEach(k => s[k] = []);
+  return s;
+}
+function load() {
+  try { const raw = localStorage.getItem(STORE); if (raw) state = Object.assign(emptyState(), JSON.parse(raw)); } catch (e) { console.warn(e); }
+}
+let saveTimer = 0;
+function saveNow() { clearTimeout(saveTimer); try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { console.warn("Couldn't save in this browser", e); } }
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 200); }
+window.addEventListener("pagehide", saveNow);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
+
+// ---------------------------------------------------------------------------
+// Pack file <-> state
+// ---------------------------------------------------------------------------
+function cleanEntry(section, e) {
+  const out = {};
+  for (const f of SECTIONS[section].fields) {
+    if (f.type === "base" || f.type === "features") continue;
+    if (f.show && !f.show(e)) continue;
+    let v = e[f.key];
+    if (f.type === "traits") { v = (v || []).filter(t => t.name && t.name.trim()).map(t => ({ name: t.name.trim(), description: (t.description || "").trim() })); if (!v.length && !f.keep) continue; out[f.key] = v; continue; }
+    if (typeof v === "string") v = v.trim();
+    if (f.nullIfEmpty && v === "") { out[f.key] = null; continue; }
+    if (f.num || f.type === "number") { if (v === "" || v == null || isNaN(Number(v))) v = f.def ?? 0; else v = Number(v); }
+    if (v === undefined) v = f.def;
+    if (!f.keep && !f.required && JSON.stringify(v) === JSON.stringify(f.def)) continue;
+    if (v === undefined) continue;
+    out[f.key] = v;
+  }
+  return out;
+}
+function featureOut(className, subclass, f) {
+  const o = { className, subclass: subclass || null, level: Number(f.level) || 1, name: (f.name || "").trim() };
+  if ((f.description || "").trim()) o.description = f.description.trim();
+  return o;
+}
+function buildPack() {
+  const p = { format: "party-sheet-pack", version: 1, id: state.pack.id.trim(), name: state.pack.name.trim() };
+  if (state.pack.attribution.trim()) p.attribution = state.pack.attribution.trim();
+  const features = [];
+  state.classes.forEach(c => (c.features || []).forEach(f => features.push(featureOut(c.name.trim(), null, f))));
+  state.subclasses.forEach(s => (s.features || []).forEach(f => features.push(featureOut(s.className, s.name.trim(), f))));
+  state.classFeatures.forEach(f => features.push(featureOut(f.className, (f.subclass || "").trim(), f)));
+  const lists = {
+    spells: state.spells.map(e => cleanEntry("spells", e)),
+    classFeatures: features,
+    subclasses: state.subclasses.map(e => cleanEntry("subclasses", e)),
+    species: state.species.map(e => cleanEntry("species", e)),
+    backgrounds: state.backgrounds.map(e => cleanEntry("backgrounds", e)),
+    feats: state.feats.map(e => cleanEntry("feats", e)),
+    items: state.items.map(e => cleanEntry("items", e)),
+    classes: state.classes.map(e => cleanEntry("classes", e)),
+  };
+  for (const [k, v] of Object.entries(lists)) if (v.length) p[k] = v;
+  return p;
+}
+const key = s => String(s || "").trim().toLowerCase();
+
+/** Turns a pack file into editor state. Features are put back under their subclass or new class. */
+function packToState(p) {
+  if (!p || typeof p !== "object") throw new Error("not a JSON object");
+  if (p.format !== "party-sheet-pack") throw new Error("not a Party Sheet pack (\"format\" is " + JSON.stringify(p.format) + ")");
+  const s = emptyState();
+  s.pack = { id: p.id || "", name: p.name || "", attribution: p.attribution || "" };
+  const arr = v => Array.isArray(v) ? v.map(x => JSON.parse(JSON.stringify(x))) : [];
+  s.items = arr(p.items).map(i => { delete i.id; delete i.equipped; delete i.attuned; delete i.proficient; return i; });
+  ["spells","feats","species","backgrounds"].forEach(k => s[k] = arr(p[k]));
+  s.classes = arr(p.classes).map(c => Object.assign({ features: [] }, c, { spellcastingAbility: c.spellcastingAbility || "" }));
+  s.subclasses = arr(p.subclasses).map(c => Object.assign({ features: [] }, c));
+  for (const f of arr(p.classFeatures)) {
+    const feat = { level: f.level, name: f.name, description: f.description || "" };
+    const sub = f.subclass && s.subclasses.find(x => key(x.className) === key(f.className) && key(x.name) === key(f.subclass));
+    const cls = !f.subclass && s.classes.find(x => key(x.name) === key(f.className));
+    if (sub) sub.features.push(feat); else if (cls) cls.features.push(feat);
+    else s.classFeatures.push({ className: f.className, subclass: f.subclass || "", level: f.level, name: f.name, description: f.description || "" });
+  }
+  return s;
+}
+function mergeState(other) {
+  for (const k of ORDER) {
+    for (const e of other[k]) {
+      const id = k === "subclasses" || k === "classFeatures" ? x => key(x.className) + "|" + key(x.subclass) + "|" + key(x.name) + "|" + (x.level || "") : x => key(x.name);
+      const i = state[k].findIndex(x => id(x) === id(e));
+      if (i >= 0) state[k][i] = e; else state[k].push(e);
+    }
+  }
+  if (!state.pack.name) state.pack = other.pack;
+}
+
+// ---------------------------------------------------------------------------
+// Checks. Errors match what the app refuses; warnings are things that would
+// look wrong or not work as the DM probably meant.
+// ---------------------------------------------------------------------------
+function entryProblems(section, e) {
+  const err = [], warn = [];
+  const name = (e.name || "").trim();
+  if (!name) err.push("needs a name");
+  if (section === "items") {
+    const k = e.kind || "gear";
+    if (k === "weapon") {
+      if (e.damage && !DICE_RE.test(e.damage)) err.push("damage should look like “1d8”");
+      if (e.versatileDamage && (e.properties || []).includes("Versatile") && !DICE_RE.test(e.versatileDamage)) warn.push("versatile damage should look like “1d10”");
+      if (e.extraDamage && !EXTRA_RE.test(e.extraDamage)) warn.push("extra damage should look like “2d6 Fire”");
+      if (!e.damage) warn.push("no damage dice: the player will be asked which weapon it is");
+      if ((e.properties || []).includes("Versatile") && !e.versatileDamage) warn.push("Versatile but no two-handed damage");
+    }
+    if (k === "armor" && !Number(e.baseAc)) warn.push("no base AC: the player will be asked which armor it is");
+    if (Number(e.magicBonus) > 3) warn.push("magic bonus above +3");
+    if (e.requiresAttunement && !e.rarity) warn.push("needs attunement but has no rarity");
+  }
+  if (section === "spells") {
+    const l = Number(e.level); if (!(l >= 0 && l <= 9)) err.push("level must be 0–9");
+    if (!(e.classes || []).length) warn.push("not on any class's spell list: players can only find it by name");
+    if (/ritual/i.test(e.castingTime || "")) warn.push("remove “Ritual” from casting time and tick Ritual");
+    if (/concentration/i.test(e.duration || "")) warn.push("remove “Concentration” from duration and tick Concentration");
+  }
+  if (section === "classFeatures") {
+    const l = Number(e.level); if (!(l >= 1 && l <= 20)) err.push("level must be 1–20");
+    if (!CLASSES.includes(e.className) && !state.classes.some(c => c.name === e.className)) err.push("class “" + e.className + "” doesn't exist");
+  }
+  if (section === "subclasses" || section === "classes") {
+    (e.features || []).forEach((f, i) => {
+      if (!(f.name || "").trim()) err.push("feature " + (i + 1) + " needs a name");
+      const l = Number(f.level); if (!(l >= 1 && l <= 20)) err.push("feature “" + (f.name || i + 1) + "”: level must be 1–20");
+    });
+    if (!(e.features || []).length) warn.push("no features yet");
+  }
+  if (section === "subclasses" && !allClasses().includes(e.className)) err.push("pick a class");
+  if (section === "backgrounds") {
+    if ((e.abilityScores || []).length !== 3) warn.push("2024 origins list exactly 3 ability scores");
+    if ((e.skills || []).length !== 2) warn.push("2024 origins give exactly 2 skills");
+    if (!e.feat) warn.push("no origin feat");
+  }
+  if (section === "classes") {
+    if (CLASSES.includes(name)) err.push("“" + name + "” is already a class: add a subclass or class features instead");
+    if ((e.savingThrows || []).length !== 2) warn.push("classes usually have 2 saving throw proficiencies");
+    if (e.casterType !== "none" && !e.spellcastingAbility) err.push("pick a spellcasting ability");
+    for (const k of ["cantripsKnown","preparedSpells"]) if ((e[k] || []).length && e[k].length !== 20) warn.push(k === "cantripsKnown" ? "cantrips known should list 20 numbers (levels 1–20)" : "prepared spells should list 20 numbers (levels 1–20)");
+    if (Number(e.skillChoices) > (e.skillOptions || []).length) warn.push("more skill choices than skills to choose from");
+  }
+  return { err, warn };
+}
+function packProblems() {
+  const err = [], warn = [];
+  const p = state.pack;
+  if (!p.name.trim()) err.push("Pack: give it a name");
+  if (!ID_RE.test(p.id.trim())) err.push("Pack: id must be 1–64 letters, digits, '.', '-' or '_', starting with a letter or digit");
+  if (p.id.trim().toLowerCase() === "srd-5.2") err.push("Pack: id can't be srd-5.2");
+  let total = 0;
+  for (const k of ORDER) {
+    const seen = new Set();
+    state[k].forEach(e => {
+      total++;
+      const pr = entryProblems(k, e), label = SECTIONS[k].one + " “" + (e.name || "unnamed") + "”";
+      pr.err.forEach(m => err.push(label + ": " + m)); pr.warn.forEach(m => warn.push(label + ": " + m));
+      const id = (k === "subclasses" ? key(e.className) + "|" : "") + key(e.name);
+      if (e.name && seen.has(id)) warn.push(label + ": listed twice, players only get the last one"); seen.add(id);
+    });
+  }
+  if (!total) warn.push("The pack is empty");
+  if (state.classes.length || state.subclasses.some(s => s.casterType)) warn.push("New classes and spellcasting subclasses need the app update with custom class support");
+  return { err, warn };
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const opts = o => typeof o === "function" ? o() : o;
+const kindLabel = e => ({ weapon: "Weapon", armor: "Armor", shield: "Shield" }[e.kind] || "Other");
+
+function render() { renderPackFields(); renderNav(); renderList(); renderMain(); }
+function renderPackFields() { $("p-name").value = state.pack.name; $("p-id").value = state.pack.id; $("p-attr").value = state.pack.attribution; }
+function renderNav() {
+  $("nav").innerHTML = ORDER.map(k => `<button data-sec="${k}" class="${current.section === k && current.index !== -2 ? "on" : ""}"><span>${esc(SECTIONS[k].label)}</span><span class="count">${state[k].length || ""}</span></button>`).join("")
+    + `<button data-sec="__check" class="${current.index === -2 ? "on" : ""}"><span>Check &amp; export</span><span class="count" id="nav-status"></span></button>`;
+  const pr = packProblems();
+  $("nav-status").innerHTML = pr.err.length ? `<span style="color:var(--bad)">${pr.err.length} ✕</span>` : `<span style="color:var(--ok)">✓</span>`;
+}
+function renderList() {
+  if (current.index === -2) { $("list").innerHTML = `<div class="empty">Everything in the pack is checked on the right.</div>`; return; }
+  const sec = SECTIONS[current.section], list = state[current.section];
+  $("list").innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="font-size:16px">${esc(sec.label)}</h2><button class="primary" id="b-add">+ New ${esc(sec.one)}</button></div>`
+    + (list.length ? list.map((e, i) => {
+      const bad = entryProblems(current.section, e).err.length;
+      return `<div class="entry ${i === current.index ? "on" : ""}" data-i="${i}">${bad ? '<span class="dot">● </span>' : ""}${esc(e.name || "(unnamed)")}<small>${esc(sec.sub(e))}</small></div>`;
+    }).join("") : `<div class="empty">No ${esc(sec.label.toLowerCase())} yet.</div>`);
+}
+
+function fieldHtml(f, e) {
+  const id = "f-" + f.key, v = e[f.key] ?? f.def ?? "";
+  const hint = f.hint ? `<div class="hint">${esc(f.hint)}</div>` : "";
+  const wrap = inner => `<div class="field ${f.wide || ["textarea","checks","traits","features"].includes(f.type) ? "wide" : ""}"><label for="${id}">${esc(f.label)}</label>${inner}${hint}</div>`;
+  switch (f.type) {
+    case "text": return wrap(`<input id="${id}" data-k="${f.key}" value="${esc(v)}" placeholder="${esc(f.placeholder || "")}">`);
+    case "number": return wrap(`<input id="${id}" type="number" data-k="${f.key}" data-num="1" value="${esc(v)}" ${f.min != null ? `min="${f.min}"` : ""} ${f.max != null ? `max="${f.max}"` : ""} step="${f.step || 1}">`);
+    case "textarea": return wrap(`<textarea id="${id}" data-k="${f.key}" placeholder="${esc(f.placeholder || "")}">${esc(v)}</textarea>`);
+    case "bool": return `<div class="field"><label>&nbsp;</label><label class="checks" style="color:var(--text)"><input type="checkbox" data-k="${f.key}" data-bool="1" ${v ? "checked" : ""}> ${esc(f.label)}</label>${hint}</div>`;
+    case "select": return wrap(`<select id="${id}" data-k="${f.key}" ${f.num ? 'data-num="1"' : ""}>${opts(f.options).map(([val, lab]) => `<option value="${esc(val)}" ${String(val) === String(v) ? "selected" : ""}>${esc(lab)}</option>`).join("")}${opts(f.options).some(([val]) => String(val) === String(v)) || v === "" ? "" : `<option selected value="${esc(v)}">${esc(v)}</option>`}</select>`);
+    case "combo": return wrap(`<input id="${id}" data-k="${f.key}" list="${id}-l" value="${esc(v)}" placeholder="${esc(f.placeholder || "")}"><datalist id="${id}-l">${opts(f.options).map(o => `<option value="${esc(o)}">`).join("")}</datalist>`);
+    case "checks": { const sel = v || []; return wrap(`<div class="checks">${opts(f.options).map(o => `<label><input type="checkbox" data-multi="${f.key}" value="${esc(o)}" ${sel.includes(o) ? "checked" : ""}>${esc(o)}</label>`).join("")}</div>`); }
+    case "numlist": return wrap(`<input id="${id}" data-nums="${f.key}" value="${esc((v || []).join(", "))}" placeholder="${esc(f.placeholder || "")}">${f.hint ? "" : '<div class="hint">Numbers separated by commas.</div>'}`);
+    case "tags": return wrap(`<input id="${id}" data-tags="${f.key}" value="${esc((v || []).join(", "))}" placeholder="${esc(f.placeholder || "")}"><div class="hint">Separate several with commas.</div>`);
+    case "base": return wrap(`<select id="${id}" data-base="1"><option value="">— pick to fill in stats —</option>${BASE_ITEMS.filter(b => b.kind === (e.kind || "gear")).map(b => `<option>${esc(b.name)}</option>`).join("")}</select>`);
+    case "traits": case "features": {
+      const lv = f.type === "features", rows = e[f.key] || [];
+      return wrap(`<div class="sublist">${rows.map((t, i) => `<div class="subitem ${lv ? "" : "notlevel"}">${lv ? `<input type="number" min="1" max="20" title="Level" data-sub="${f.key}" data-i="${i}" data-sk="level" value="${esc(t.level)}">` : ""}<input placeholder="Name" data-sub="${f.key}" data-i="${i}" data-sk="name" value="${esc(t.name)}"><button class="link" data-subdel="${f.key}" data-i="${i}" title="Remove">✕</button><textarea placeholder="Description" data-sub="${f.key}" data-i="${i}" data-sk="description">${esc(t.description)}</textarea></div>`).join("")}<div><button data-subadd="${f.key}">+ Add ${lv ? "feature" : "trait"}</button></div></div>`);
+    }
+  }
+  return "";
+}
+
+function renderMain() {
+  if (current.index === -2) return renderCheck();
+  const sec = SECTIONS[current.section], e = state[current.section][current.index];
+  const intro = sec.intro ? `<div class="banner">${esc(sec.intro)}</div>` : "";
+  if (!e) { $("main").innerHTML = intro + `<div class="empty">Pick ${esc(sec.one === "species" ? "a species" : "a " + sec.one)} on the left, or make a new one.</div>`; return; }
+  $("main").innerHTML = intro
+    + `<div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:20px">${esc(e.name || "New " + sec.one)}</h2><div class="row"><button id="b-dup">Duplicate</button><button id="b-del" class="danger">Delete</button></div></div>`
+    + `<div class="grid" id="form">${sec.fields.filter(f => !f.show || f.show(e)).map(f => fieldHtml(f, e)).join("")}</div>`
+    + `<div class="card"><h3>How players will see it</h3><div class="preview" id="preview"></div></div>`
+    + `<div class="card"><h3>Checks</h3><div id="eprob"></div></div>`
+    + `<div class="card"><h3>In the pack file</h3><pre id="ejson"></pre></div>`;
+  refreshDerived();
+}
+function refreshDerived() {
+  const e = state[current.section]?.[current.index];
+  if (!e || !$("preview")) return;
+  $("preview").innerHTML = previewHtml(current.section, e);
+  const pr = entryProblems(current.section, e);
+  $("eprob").innerHTML = pr.err.length + pr.warn.length ? `<ul class="problems">${pr.err.map(m => `<li class="err">${esc(m)}</li>`).join("")}${pr.warn.map(m => `<li class="warn">${esc(m)}</li>`).join("")}</ul>` : `<div class="okline">✓ Looks good</div>`;
+  let shown = cleanEntry(current.section, e);
+  if (current.section === "subclasses") shown = { subclass: shown, classFeatures: (e.features || []).map(f => featureOut(e.className, e.name, f)) };
+  if (current.section === "classes") shown = { class: shown, classFeatures: (e.features || []).map(f => featureOut(e.name, null, f)) };
+  if (current.section === "classFeatures") shown = featureOut(e.className, e.subclass, e);
+  $("ejson").textContent = JSON.stringify(shown, null, 2);
+}
+
+function signed(n) { return (n >= 0 ? "+" : "−") + Math.abs(n); }
+function previewHtml(section, e) {
+  const stat = (k, v) => v === "" || v == null ? "" : `<div class="stat"><b>${esc(k)}</b><span>${esc(v)}</span></div>`;
+  const desc = e.description ? `<p>${esc(e.description)}</p>` : "";
+  const title = `<div class="title">${esc(e.name || "Unnamed")}</div>`;
+  if (section === "items") {
+    const k = e.kind || "gear", mb = Number(e.magicBonus) || 0;
+    const what = k === "weapon" ? `${e.weaponCategory === "martial" ? "Martial" : "Simple"} ${e.ranged ? "ranged" : "melee"} weapon` : k === "armor" ? `${({ light: "Light", medium: "Medium", heavy: "Heavy" })[e.armorCategory || "light"]} armor` : k === "shield" ? "Shield" : "Wondrous item";
+    let h = title + `<div class="sub">${esc([what, e.rarity, e.requiresAttunement ? "requires attunement" : ""].filter(Boolean).join(", "))}${Number(e.quantity) > 1 ? " · ×" + e.quantity : ""}</div>`;
+    if (k === "weapon") {
+      const ab = (e.properties || []).includes("Finesse") ? "Str or Dex" : e.ranged ? "Dex" : "Str";
+      h += stat("Attack roll", `d20 ${signed(mb)} + ${ab} mod + proficiency`.replace("+0 ", "").replace("−0 ", ""));
+      if (e.damage) h += stat("Damage", `${e.damage}${mb ? " " + signed(mb) : ""} + ${ab} mod ${e.damageType || ""}`.trim());
+      if (e.versatileDamage && (e.properties || []).includes("Versatile")) h += stat("Two-handed", `${e.versatileDamage}${mb ? " " + signed(mb) : ""} + ${ab} mod`);
+      if (e.extraDamage) h += stat("On every hit", "+" + e.extraDamage);
+      h += stat("Properties", (e.properties || []).join(", ")) + stat("Range", e.range) + stat("Mastery", e.mastery);
+      if (!e.damage) h += stat("Base weapon", "player picks one when adding it");
+    }
+    if (k === "armor") {
+      const ac = (Number(e.baseAc) || 0) + mb, cat = e.armorCategory || "light";
+      h += stat("Armor Class", e.baseAc ? `${ac}${cat === "light" ? " + Dex mod" : cat === "medium" ? " + Dex mod (max +2)" : ""}` : "player picks the armor when adding it");
+      if (Number(e.strengthRequirement)) h += stat("Strength", e.strengthRequirement + " needed, or speed −10 ft");
+      if (e.stealthDisadvantage) h += stat("Stealth", "Disadvantage");
+    }
+    if (k === "shield") h += stat("Armor Class", signed((Number(e.baseAc) || 0) + mb));
+    if (Number(e.acBonus)) h += stat("AC bonus", signed(Number(e.acBonus)) + (e.requiresAttunement ? " while attuned" : " while worn"));
+    if (Number(e.saveBonus)) h += stat("Saving throws", signed(Number(e.saveBonus)) + (e.requiresAttunement ? " while attuned" : " while worn"));
+    h += stat("Weight", Number(e.weight) ? e.weight + " lb" : "") + stat("Cost", e.cost);
+    return h + desc;
+  }
+  if (section === "spells") {
+    const l = Number(e.level);
+    return title + `<div class="sub">${esc(l === 0 ? `${e.school || ""} Cantrip` : `Level ${l} ${e.school || ""}`)}${e.classes?.length ? " (" + esc(e.classes.join(", ")) + ")" : ""}</div>`
+      + stat("Casting Time", (e.castingTime || "") + (e.ritual ? " or Ritual" : "")) + stat("Range", e.range) + stat("Components", e.components)
+      + stat("Duration", e.concentration ? "Concentration, up to " + (e.duration || "").replace(/^up to /i, "") : e.duration)
+      + desc + (e.higherLevels ? `<p><b>${l === 0 ? "Cantrip Upgrade." : "Using a Higher-Level Spell Slot."}</b> ${esc(e.higherLevels)}</p>` : "");
+  }
+  if (section === "feats") return title + `<div class="sub">${esc([e.category ? e.category + " Feat" : "Feat", e.prerequisite ? "Prerequisite: " + e.prerequisite : "", e.repeatable ? "Repeatable" : ""].filter(Boolean).join(" · "))}</div>` + desc;
+  const feats = list => (list || []).slice().sort((a, b) => a.level - b.level).map(f => `<p><b>Level ${esc(f.level)}: ${esc(f.name)}.</b> ${esc(f.description)}</p>`).join("");
+  if (section === "subclasses") return title + `<div class="sub">${esc(e.className)} subclass${e.summary ? ": " + esc(e.summary) : ""}</div>` + desc + feats(e.features);
+  if (section === "classFeatures") return title + `<div class="sub">${esc(e.className)}${e.subclass ? " (" + esc(e.subclass) + ")" : ""}, level ${esc(e.level)}</div>` + desc;
+  if (section === "species") {
+    const tr = list => (list || []).map(t => `<p><b>${esc(t.name)}.</b> ${esc(t.description)}</p>`).join("");
+    return title + stat("Size", e.size) + stat("Speed", (e.speed ?? 30) + " feet") + tr(e.traits) + (e.options?.length ? `<p><b>Options</b></p>` + tr(e.options) : "");
+  }
+  if (section === "backgrounds") return title + stat("Ability Scores", (e.abilityScores || []).join(", ")) + stat("Feat", e.feat) + stat("Skills", (e.skills || []).join(", ")) + stat("Tools", (e.tools || []).join(", ")) + stat("Equipment", e.equipment) + desc;
+  if (section === "classes") return title + stat("Hit Die", "d" + e.hitDie) + stat("Primary ability", (e.primaryAbility || []).join(" or ")) + stat("Saving throws", (e.savingThrows || []).join(", "))
+    + stat("Skills", `Choose ${e.skillChoices}: ${(e.skillOptions || []).join(", ")}`) + stat("Weapons", (e.weaponTraining || []).join(", ")) + stat("Armor", (e.armorTraining || []).join(", ") || "None")
+    + stat("Spellcasting", e.casterType === "none" ? "None" : `${({ full: "Full", half: "Half", pact: "Pact Magic" })[e.casterType]} (${e.spellcastingAbility || "?"})`) + desc + feats(e.features);
+  return title + desc;
+}
+
+function renderCheck() {
+  const pr = packProblems(), pack = buildPack();
+  const counts = ORDER.filter(k => state[k].length).map(k => state[k].length + " " + SECTIONS[k].label.toLowerCase()).join(", ") || "nothing yet";
+  $("main").innerHTML = `<h2 style="font-size:20px">${esc(state.pack.name || "Unnamed pack")}</h2><div class="sub" style="color:var(--muted);margin:4px 0 12px">${esc(counts)}</div>`
+    + `<div class="card"><h3>Checks</h3>${pr.err.length + pr.warn.length ? `<ul class="problems">${pr.err.map(m => `<li class="err">${esc(m)}</li>`).join("")}${pr.warn.map(m => `<li class="warn">${esc(m)}</li>`).join("")}</ul>` : `<div class="okline">✓ Ready to send</div>`}</div>`
+    + `<div class="card"><h3>Sending it</h3><p style="margin:0">Export the file and send it through any chat or email. Players open it and pick <b>Party Sheet</b>, or use <b>Import</b> on a character's Items tab (items) or <b>Import pack</b> in settings (everything else). Items are offered to one of their characters straight away.</p></div>`
+    + `<div class="card"><h3>Pack file (${esc(fileName())})</h3><pre>${esc(JSON.stringify(pack, null, 2))}</pre></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+function entry() { return state[current.section][current.index]; }
+function changed(rerender) {
+  save();
+  if (rerender) renderMain(); else refreshDerived();
+  renderNav(); renderList();
+}
+function select(section, index) { current = { section, index }; render(); }
+
+$("nav").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.sec === "__check") select(current.section, -2);
+  else select(b.dataset.sec, state[b.dataset.sec].length ? 0 : -1);
+});
+$("list").addEventListener("click", ev => {
+  if (ev.target.id === "b-add") { const s = SECTIONS[current.section]; state[current.section].push(s.blank()); select(current.section, state[current.section].length - 1); save(); setTimeout(() => $("f-name")?.focus(), 0); return; }
+  const it = ev.target.closest(".entry"); if (it) select(current.section, Number(it.dataset.i));
+});
+$("main").addEventListener("click", ev => {
+  const t = ev.target;
+  if (t.id === "b-del") { state[current.section].splice(current.index, 1); current.index = Math.min(current.index, state[current.section].length - 1); save(); render(); toast("Deleted"); return; }
+  if (t.id === "b-dup") { const c = JSON.parse(JSON.stringify(entry())); c.name = (c.name || "") + " (copy)"; state[current.section].splice(current.index + 1, 0, c); select(current.section, current.index + 1); save(); return; }
+  if (t.dataset.subadd) { const e = entry(); (e[t.dataset.subadd] ||= []).push(t.dataset.subadd === "features" ? { level: lastLevel(e.features), name: "", description: "" } : { name: "", description: "" }); changed(true); return; }
+  if (t.dataset.subdel) { entry()[t.dataset.subdel].splice(Number(t.dataset.i), 1); changed(true); }
+});
+const lastLevel = list => list && list.length ? list[list.length - 1].level : 3;
+$("main").addEventListener("input", ev => {
+  const t = ev.target, e = entry(); if (!e) return;
+  if (t.dataset.k && t.type !== "checkbox" && t.tagName !== "SELECT") {
+    e[t.dataset.k] = t.dataset.num ? (t.value === "" ? "" : Number(t.value)) : t.value;
+    if (t.dataset.k === "name") $("main").querySelector("h2").textContent = t.value || "New " + SECTIONS[current.section].one;
+    changed(false);
+  } else if (t.dataset.tags) { e[t.dataset.tags] = t.value.split(",").map(s => s.trim()).filter(Boolean); changed(false); }
+  else if (t.dataset.nums) { e[t.dataset.nums] = t.value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean).map(Number).filter(n => !isNaN(n)); changed(false); }
+  else if (t.dataset.sub) { e[t.dataset.sub][Number(t.dataset.i)][t.dataset.sk] = t.dataset.sk === "level" ? Number(t.value) : t.value; changed(false); }
+});
+$("main").addEventListener("change", ev => {
+  const t = ev.target, e = entry(); if (!e) return;
+  if (t.dataset.base) { applyBase(e, t.value); changed(true); return; }
+  if (t.dataset.bool) { e[t.dataset.k] = t.checked; changed(true); }
+  else if (t.dataset.multi) {
+    const k = t.dataset.multi, set = new Set(e[k] || []);
+    t.checked ? set.add(t.value) : set.delete(t.value);
+    const f = SECTIONS[current.section].fields.find(x => x.key === k);
+    e[k] = opts(f.options).filter(o => set.has(o)).concat([...set].filter(o => !opts(f.options).includes(o)));
+    changed(true);
+  } else if (t.tagName === "SELECT" && t.dataset.k) { e[t.dataset.k] = t.dataset.num ? Number(t.value) : t.value; changed(true); }
+});
+function applyBase(e, name) {
+  const b = BASE_ITEMS.find(x => x.name === name); if (!b) return;
+  ["weaponCategory","ranged","damage","damageType","versatileDamage","properties","mastery","range","armorCategory","baseAc","strengthRequirement","stealthDisadvantage","weight","cost"].forEach(k => delete e[k]);
+  Object.assign(e, JSON.parse(JSON.stringify(b)), { name: e.name, kind: b.kind });
+  delete e.cost;
+  if (!e.name) e.name = b.name + " +1", e.magicBonus = e.magicBonus || 1, e.rarity = e.rarity || "Uncommon";
+  toast("Filled in " + b.name + " stats");
+}
+
+["p-name","p-id","p-attr"].forEach(id => $(id).addEventListener("input", ev => {
+  const k = { "p-name": "name", "p-id": "id", "p-attr": "attribution" }[id];
+  const autoId = !state.pack.id || state.pack.id === slug(state.pack.name);
+  state.pack[k] = ev.target.value;
+  if (k === "name" && autoId) { state.pack.id = slug(ev.target.value); $("p-id").value = state.pack.id; }
+  save(); renderNav(); if (current.index === -2) renderCheck();
+}));
+const slug = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+const fileName = () => (slug(state.pack.id || state.pack.name) || "pack") + ".json";
+
+function exportOk() {
+  const pr = packProblems();
+  if (pr.err.length) { select(current.section, -2); toast("Fix the red problems first"); return false; }
+  return true;
+}
+$("b-export").onclick = () => {
+  if (!exportOk()) return;
+  const blob = new Blob([JSON.stringify(buildPack(), null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName();
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast("Saved " + fileName());
+};
+$("b-copy").onclick = async () => {
+  if (!exportOk()) return;
+  try { await navigator.clipboard.writeText(JSON.stringify(buildPack(), null, 2)); toast("Copied"); } catch (e) { toast("Couldn't copy: use Export"); }
+};
+let fileMode = "open";
+$("b-open").onclick = () => { fileMode = "open"; $("file").click(); };
+$("b-merge").onclick = () => { fileMode = "merge"; $("file").click(); };
+$("b-new").onclick = () => {
+  if (!confirmTwice($("b-new"), "Click again to clear")) return;
+  state = emptyState(); select("items", -1); save(); toast("Started a new pack");
+};
+function confirmTwice(btn, msg) {
+  if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.orig; return true; }
+  btn.dataset.orig = btn.textContent; btn.dataset.armed = "1"; btn.textContent = msg;
+  setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = btn.dataset.orig; } }, 3000);
+  return false;
+}
+$("file").onchange = async ev => { await readFiles([...ev.target.files], fileMode); ev.target.value = ""; };
+async function readFiles(files, mode) {
+  for (const [i, f] of files.entries()) {
+    try {
+      const s = packToState(JSON.parse(await f.text()));
+      if (mode === "open" && i === 0) state = s; else mergeState(s);
+      toast((mode === "open" && i === 0 ? "Opened " : "Added ") + f.name);
+    } catch (e) { toast(f.name + ": " + e.message); }
+  }
+  save(); select(firstNonEmpty(), 0);
+}
+const firstNonEmpty = () => ORDER.find(k => state[k].length) || "items";
+document.addEventListener("dragover", ev => { ev.preventDefault(); $("app").classList.add("drop"); });
+document.addEventListener("dragleave", ev => { if (!ev.relatedTarget) $("app").classList.remove("drop"); });
+document.addEventListener("drop", ev => { ev.preventDefault(); $("app").classList.remove("drop"); const fs = [...ev.dataTransfer.files]; if (fs.length) readFiles(fs, ORDER.some(k => state[k].length) ? "merge" : "open"); });
+
+let toastTimer = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200); }
+
+load();
+select(firstNonEmpty(), state[firstNonEmpty()].length ? 0 : -1);
+</script>
+</body>
+</html>

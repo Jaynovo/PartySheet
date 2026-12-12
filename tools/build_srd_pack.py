@@ -146,8 +146,109 @@ def feats(folder):
     return out
 
 
+# ---------------------------------------------------------------------------
+# Items: the 2024 weapon and armor tables, plus the SRD magic items.
+# ---------------------------------------------------------------------------
+
+def _cost(e):
+    c = e.get("cost") or {}
+    return f"{c['quantity']} {c['unit']}" if c.get("quantity") is not None else ""
+
+
+def _range(e):
+    parts = []
+    for key in ("range", "throw_range"):
+        r = e.get(key) or {}
+        if r.get("long"):
+            parts.append(f"{r['normal']}/{r['long']} ft")
+    return parts[0] if parts else ""
+
+
+def mundane_items(folder):
+    out = []
+    for e in load(folder, "Equipment"):
+        cats = {c["index"] for c in e.get("equipment_categories", [])}
+        if "damage" in e:
+            props = [p["name"] for p in e.get("properties", [])]
+            out.append({
+                "name": e["name"],
+                "kind": "weapon",
+                "weaponCategory": "martial" if "martial-weapons" in cats else "simple",
+                "ranged": "ranged-weapons" in cats,
+                "damage": e["damage"]["damage_dice"],
+                "damageType": e["damage"]["damage_type"]["name"],
+                "versatileDamage": (e.get("two_handed_damage") or {}).get("damage_dice", ""),
+                "properties": props,
+                "mastery": (e.get("mastery") or {}).get("name", ""),
+                "range": _range(e),
+                "weight": e.get("weight", 0),
+                "cost": _cost(e),
+            })
+        elif "armor_class" in e:
+            shield = e["name"] == "Shield"
+            cat = next((c for c in ("light", "medium", "heavy") if f"{c}-armor" in cats), "light")
+            out.append({
+                "name": e["name"],
+                "kind": "shield" if shield else "armor",
+                **({} if shield else {"armorCategory": cat}),
+                "baseAc": e["armor_class"]["base"],
+                "strengthRequirement": e.get("str_minimum") or 0,
+                "stealthDisadvantage": bool(e.get("stealth_disadvantage")),
+                "weight": e.get("weight", 0),
+                "cost": _cost(e),
+            })
+    return sorted(out, key=lambda i: i["name"])
+
+
+MAGIC_KIND = {"Weapons": "weapon", "Armor": "armor"}
+
+
+def magic_items(folder, mundane):
+    """Magic items. Where the item names one base weapon or armor ("Armor (Plate Armor)"),
+    that item's stats are filled in; otherwise the player picks the base in the app."""
+    base_by_name = {i["name"].lower(): i for i in mundane}
+    out = []
+    for m in load(folder, "Magic-Items"):
+        if m.get("variants"):
+            continue  # the "+1, +2 or +3" parent; its variants are listed separately
+        name = m["name"]
+        desc = clean(m.get("desc", "")).replace("  \n", "\n")
+        category = m.get("equipment_category", {}).get("name", "")
+        kind = MAGIC_KIND.get(category, "gear")
+        if "Shield" in name and category == "Armor":
+            kind = "shield"
+        base_line = re.match(r"(?:Weapon|Armor) \(([^)]*)\)", desc)
+        base = base_by_name.get(base_line.group(1).lower()) if base_line else None
+        if base is None and base_line:
+            base = base_by_name.get(base_line.group(1).lower() + " armor")
+        bonus = re.search(r"\+(\d)$", name)
+        item = {
+            "name": name,
+            "kind": kind,
+            "rarity": (m.get("rarity") or {}).get("name", ""),
+            "requiresAttunement": bool(m.get("attunement")),
+            "description": desc,
+        }
+        if base is not None and base["kind"] == kind:
+            item = {**{k: v for k, v in base.items() if k not in ("name", "cost")}, **item}
+        if bonus and kind in ("weapon", "armor", "shield"):
+            item["magicBonus"] = int(bonus.group(1))
+        armor_bonus = re.search(r"(?i:you) (?:gain|have) a \+(\d) bonus to Armor Class(?! if)", desc)
+        if armor_bonus and kind == "armor" and "magicBonus" not in item:
+            item["magicBonus"] = int(armor_bonus.group(1))
+        if kind == "shield":
+            item["baseAc"] = 2
+            item.pop("armorCategory", None)
+        ac = re.search(r"(?m)^You gain a \+(\d) bonus to Armor Class and saving throws", desc)
+        if ac and category in ("Rings", "Wondrous Items"):
+            item["acBonus"] = item["saveBonus"] = int(ac.group(1))
+        out.append(item)
+    return sorted(out, key=lambda i: i["name"])
+
+
 def main():
     folder, target = sys.argv[1], sys.argv[2]
+    mundane = mundane_items(folder)
     pack = {
         "format": "party-sheet-pack",
         "version": 1,
@@ -160,6 +261,7 @@ def main():
         "species": species(folder),
         "backgrounds": backgrounds(folder),
         "feats": feats(folder),
+        "items": mundane + magic_items(folder, mundane),
     }
     Path(target).parent.mkdir(parents=True, exist_ok=True)
     Path(target).write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")

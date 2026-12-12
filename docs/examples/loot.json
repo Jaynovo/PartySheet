@@ -1,0 +1,62 @@
+{
+  "format": "party-sheet-pack",
+  "version": 1,
+  "id": "loot-crypt-of-ashes",
+  "name": "Loot: Crypt of Ashes",
+  "items": [
+    {
+      "name": "Frostbite",
+      "kind": "weapon",
+      "weaponCategory": "martial",
+      "damage": "1d8",
+      "damageType": "Slashing",
+      "versatileDamage": "1d10",
+      "properties": ["Versatile"],
+      "mastery": "Sap",
+      "magicBonus": 1,
+      "extraDamage": "1d6 Cold",
+      "rarity": "Rare",
+      "requiresAttunement": true,
+      "description": "A longsword rimed with frost that never melts. You have a +1 bonus to attack and damage rolls made with it, and it deals an extra 1d6 Cold damage on a hit."
+    },
+    {
+      "name": "Ember Bow",
+      "kind": "weapon",
+      "weaponCategory": "martial",
+      "ranged": true,
+      "damage": "1d6",
+      "damageType": "Piercing",
+      "properties": ["Ammunition", "Two-Handed"],
+      "range": "80/320 ft",
+      "mastery": "Vex",
+      "magicBonus": 1,
+      "rarity": "Uncommon",
+      "description": "A shortbow of charred yew, warm to the touch."
+    },
+    {
+      "name": "Warden's Breastplate",
+      "kind": "armor",
+      "armorCategory": "medium",
+      "baseAc": 14,
+      "magicBonus": 1,
+      "rarity": "Rare",
+      "description": "Breastplate +1 stamped with the sigil of the old wardens."
+    },
+    {
+      "name": "Ring of Protection",
+      "kind": "gear",
+      "acBonus": 1,
+      "saveBonus": 1,
+      "rarity": "Rare",
+      "requiresAttunement": true,
+      "description": "You gain a +1 bonus to Armor Class and saving throws while wearing this ring."
+    },
+    {
+      "name": "Potion of Healing",
+      "kind": "gear",
+      "quantity": 3,
+      "rarity": "Common",
+      "description": "You regain 2d4 + 2 Hit Points when you drink this potion."
+    }
+  ]
+}
