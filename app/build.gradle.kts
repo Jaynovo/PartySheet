@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +6,24 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Release signing. Values come from keystore.properties in the project root
+// (git-ignored, for building on your own PC) or from environment variables
+// (GitHub Actions secrets). Never commit the keystore or its passwords.
+// See docs/release-signing.md.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(prop: String, env: String): String? =
+    (keystoreProps.getProperty(prop) ?: System.getenv(env))?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "PARTYSHEET_KEYSTORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "PARTYSHEET_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "PARTYSHEET_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "PARTYSHEET_KEY_PASSWORD")
+val hasReleaseSigning = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { it != null }
 
 android {
     namespace = "com.dndapp"
@@ -18,9 +37,27 @@ android {
         versionName = "0.3.0"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Without a key the release APK is built unsigned (can't be installed).
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        }
+        debug {
+            // Debug builds install next to the release app instead of clashing with it.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
     }
     compileOptions {
