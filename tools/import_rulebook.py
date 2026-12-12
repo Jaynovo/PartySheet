@@ -337,6 +337,12 @@ def subclass_heading(ln, cls):
     owner = SUB_OWNER.get(sq)
     if owner:
         return owner, ""  # a line that is exactly a subclass name, whatever the current class
+    if 6 <= len(sq) <= 30 and (ln.text.upper() == ln.text or squash(ln.lead) == sq):
+        # A heading with a scanning typo ("PATH OF THE WlLD HEART").
+        import difflib
+        hit = difflib.get_close_matches(sq, list(SUB_OWNER), n=1, cutoff=0.85)
+        if hit and (cls is None or SUB_OWNER[hit[0]][0] == cls):
+            return SUB_OWNER[hit[0]], ""
     for key, owner in SUB_OWNER.items():
         if cls is not None and owner[0] != cls and len(key) < 12:
             continue  # short names ("Hunter", "Thief") only within their own class
@@ -357,8 +363,26 @@ def subclass_heading(ln, cls):
     return None
 
 
+def subclass_from_intro(lines, k, cls, sub, seen):
+    """A subclass named once in line k, when that subclass hasn't started yet and
+    the next feature heading is its level 3 feature."""
+    if not cls:
+        return None
+    sq = squash(lines[k].text)
+    named = [owner for key, owner in SUB_OWNER.items() if key in sq]
+    if len(named) != 1 or named[0][0] != cls or named[0][1] in seen or named[0][1] == sub:
+        return None
+    for nxt in lines[k + 1:k + 25]:
+        head = feature_head(nxt.text)
+        if head:
+            return named[0][1] if head[0] == 3 else None
+    return None
+
+
 def parse_features(lines):
     class_names = CLASS_SQUASHED
+    seen_subs = set()
+    in_subclasses = False  # past the "<Class> Subclasses" title
     features, subclasses = [], []
     cls, sub = None, None
     open_feature = None  # (dict, start line)
@@ -377,12 +401,12 @@ def parse_features(lines):
         started = class_start(lines, k)
         if started:
             close(k)
-            cls, sub = started, None
+            cls, sub, in_subclasses = started, None, False
             continue
         if sq in class_names:
             # A class chapter's title: what follows is its introduction, not a feature.
             close(k)
-            cls, sub = class_names[sq], None
+            cls, sub, in_subclasses = class_names[sq], None, False
             continue
         if (re.match(r"^(ASAMULTICLASSCHARACTER|BECOMINGA|CORE[A-Z]+TRAITS|ABILITYSCORES)", sq)
                 or SPELL_HEAD_START.match(t) or "special traits" in t):
@@ -392,6 +416,7 @@ def parse_features(lines):
             continue
         if is_chapter(t) or SUBCLASSES_TITLE.match(t) or re.fullmatch(r"[A-Z]+SUBCLASSES", sq):
             close(k)
+            in_subclasses = not is_chapter(t)
             if is_chapter(t):
                 cls, sub = None, None
             continue
@@ -399,8 +424,10 @@ def parse_features(lines):
         if found:
             close(k)
             (cls, sub), rest = found
+            seen_subs.add(sub)
             nxt_text = lines[k + 1].text if k + 1 < len(lines) else ""
-            summary = rest or (nxt_text if len(nxt_text) < 70 and not nxt_text.endswith(".") and not feature_head(nxt_text) else "")
+            summary = rest or (nxt_text if len(nxt_text) < 70 and not nxt_text.endswith(".") and not feature_head(nxt_text)
+                               and squash(sub) not in squash(nxt_text) else "")
             desc_lines = []
             for nxt in lines[k + 2 if summary and not rest else k + 1:]:
                 if feature_head(nxt.text) or len(desc_lines) > 12:
@@ -409,6 +436,21 @@ def parse_features(lines):
             if not any(s["name"] == sub for s in subclasses):
                 subclasses.append({"className": cls, "name": sub, "summary": fix_heading_name(summary) if summary else "",
                                    "description": paragraphs(desc_lines)})
+            continue
+        intro_sub = subclass_from_intro(lines, k, cls, sub, seen_subs) if (sub or in_subclasses) else None
+        if intro_sub:
+            # The heading itself didn't survive extraction, but its first sentence
+            # ("Barbarians who follow the Path of the Wild Heart ...") names it.
+            close(k)
+            sub = intro_sub
+            seen_subs.add(sub)
+            if not any(s["name"] == sub for s in subclasses):
+                desc_lines = []
+                for nxt in lines[k:]:
+                    if feature_head(nxt.text) or len(desc_lines) > 12:
+                        break
+                    desc_lines.append(nxt)
+                subclasses.append({"className": cls, "name": sub, "summary": "", "description": paragraphs(desc_lines)})
             continue
         head = feature_head(t)
         if head and cls:
