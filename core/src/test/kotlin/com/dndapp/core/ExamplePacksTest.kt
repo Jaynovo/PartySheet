@@ -42,11 +42,11 @@ class ExamplePacksTest {
 
         assertEquals(1, c.items.first { it.name == "Ring of Warding" }.acBonus)
         assertEquals(2, c.spells.first { it.name == "Frost Lance" }.level)
-        assertTrue(c.spells.first { it.name == "Frost Lance" }.isOnListOf(CharacterClass.WIZARD))
+        assertTrue(c.spells.first { it.name == "Frost Lance" }.isOnListOf("Wizard"))
 
-        val ashFeatures = c.featuresFor(CharacterClass.BARBARIAN, "Ash", upToLevel = 3)
+        val ashFeatures = c.featuresFor("Barbarian", "Ash", upToLevel = 3)
         assertTrue(ashFeatures.any { it.name == "Ash Rage" }, ashFeatures.map { it.name }.toString())
-        assertTrue(c.featuresFor(CharacterClass.FIGHTER, "", upToLevel = 5).any { it.name == "Battle Cry" })
+        assertTrue(c.featuresFor("Fighter", "", upToLevel = 5).any { it.name == "Battle Cry" })
 
         assertEquals("Grave Touched", c.backgrounds.first { it.name == "Gravedigger" }.feat)
         assertEquals("Origin", c.featNamed("Grave Touched")?.category)
