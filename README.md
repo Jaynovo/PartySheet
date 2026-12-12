@@ -40,6 +40,9 @@ on the phone (no account, no internet).
   one subclass each, 9 species, 4 backgrounds, 17 feats). Import more as content
   packs, including one made from your own Player's Handbook with
   `tools/import_rulebook.py`. See [docs/content-packs.md](docs/content-packs.md).
+- **DM tool** (outside the app): `dm-tool/index.html` is a web page for the DM to
+  make magic items, spells, feats, subclasses, species, origins and classes and
+  export them as a pack file for the players. See [dm-tool/README.md](dm-tool/README.md).
 
 Max HP uses the fixed value per level (max die at level 1, then die/2 + 1, plus CON).
 Tick "custom max HP" on the edit screen for rolled HP or the Tough feat.
@@ -48,6 +51,7 @@ Tick "custom max HP" on the edit screen for rolled HP or the Tough feat.
 
 - `core/`: the rules engine in plain Kotlin (no Android), with unit tests.
 - `app/`: the Android app (Compose UI, JSON storage in the app's private files).
+- `dm-tool/`: the DM's content editor, one offline HTML page.
 
 ## Building
 
